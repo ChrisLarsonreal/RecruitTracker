@@ -10,10 +10,12 @@ Open `index.html` in a browser, or turn on GitHub Pages (Settings, Pages, deploy
 - `stats.js`: which stats each position tracks, and the season and career math
 - `app.js`: the home page, recruit form and saving
 - `player.js`: the player page, status, awards, overalls and single-player stat entry
+- `dynasty.js`: the first screen, switching dynasties, and backups
+- `report.js`: class grades and career scores, opponent history, the progress chart and player card images
 - `pages.js`: navigation, season pages, record book, compare, update roster and logging a whole game
 
 A recruit's season is the sum of their games. If you type in season totals instead, those are used for that season and the logged games are kept but not added.
 Seasons add up to the career.
 
-Recruits are saved in your browser. Use "Download backup" at the bottom of the page to move them to another device.
+Each dynasty is saved separately in your browser. Use "Download backup" at the bottom of the page to move them to another device.
 The fonts (Archivo and Graduate) are under the SIL Open Font License.

@@ -7,7 +7,7 @@
 <meta name="description" content="Track every recruit in your college football dynasty.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=3">
+<link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
 <nav class="topnav" aria-label="Main"><div class="wrap" id="nav"></div></nav>
@@ -16,6 +16,7 @@
   <div class="wrap hero-grid">
     <div class="hero-copy">
       <h1 id="programName"></h1>
+      <p id="dynLabel" class="dyn-label" hidden></p>
       <p id="classLine" class="class-line"></p>
       <div class="hero-actions">
         <button class="btn btn-hero" id="addBtn" type="button">Add recruit</button>
@@ -74,7 +75,7 @@
 <div id="pageView" hidden></div>
 
 <footer class="wrap foot">
-  <p>Your recruits are saved in this browser. Download a backup to keep them safe or move them to another device.</p>
+  <p>Everything is saved in this browser. A backup holds all your dynasties, so you can keep them safe or move them to another device.</p>
   <div><button class="link" id="exportBtn" type="button">Download backup</button>
   <button class="link" id="importBtn" type="button">Restore backup</button>
   <input type="file" id="importFile" accept=".json,application/json" hidden></div>
@@ -156,7 +157,8 @@
     <div class="dlg-head"><h2 id="progTitle">Edit program</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
     <div class="dlg-body">
       <div class="fields">
-        <label class="f6">School<input name="name" list="schools" maxlength="32" autocomplete="off" placeholder="Pick a school or type your own"><datalist id="schools"></datalist></label>
+        <label class="f6">School<input name="name" list="schools" maxlength="32" autocomplete="off" placeholder="Pick a school or type your own"><span class="err" id="progErr" hidden>Enter a school.</span><datalist id="schools"></datalist></label>
+        <label class="f6">Dynasty name (optional)<input name="label" maxlength="40" autocomplete="off" placeholder="Like “Online with friends”"></label>
         <label class="f3">Jersey color<input name="primary" type="color"></label>
         <label class="f3">Trim color<input name="secondary" type="color"></label>
         <label class="f3">Current recruiting class<input name="season" type="number" min="2000" max="2100"></label>
@@ -164,7 +166,7 @@
       <p class="hint">Choosing a school from the list fills in its colors. You can still change them.</p>
       <div class="prog-preview" id="progPreview" aria-hidden="true"></div>
     </div>
-    <div class="dlg-foot"><button type="submit" class="btn btn-main">Save program</button></div>
+    <div class="dlg-foot"><button type="submit" class="btn btn-main" id="progSave">Save program</button></div>
   </form>
 </dialog>
 
@@ -208,11 +210,25 @@
   <div class="dlg-foot"><a class="btn btn-main" href="#records">Open the record book</a><button type="button" class="btn btn-line" data-close>Close</button></div>
 </dialog>
 
+<dialog id="deleteDialog" class="dlg" aria-labelledby="delTitle">
+  <div class="dlg-head"><h2 id="delTitle"></h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+  <div class="dlg-body"><p id="delText"></p></div>
+  <div class="dlg-foot"><button type="button" class="btn btn-danger" id="delYes">Delete dynasty</button><button type="button" class="btn btn-line" data-close>Keep it</button></div>
+</dialog>
+
+<dialog id="cardDialog" class="dlg" aria-labelledby="cardTitle">
+  <div class="dlg-head"><h2 id="cardTitle">Player card</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+  <div class="dlg-body"><label class="pick">Show<select id="cardScope"></select></label><canvas id="card" width="1080" height="1350" role="img"></canvas></div>
+  <div class="dlg-foot"><button type="button" class="btn btn-main" id="cardSave">Save image</button><button type="button" class="btn btn-line" id="cardCopy">Copy image</button><button type="button" class="btn btn-line" id="cardShare">Share</button></div>
+</dialog>
+
 <div class="toast" id="toast" role="status" hidden><span></span><button type="button" hidden>Undo</button></div>
-<script src="data.js?v=3"></script>
-<script src="stats.js?v=3"></script>
-<script src="app.js?v=3"></script>
-<script src="player.js?v=3"></script>
-<script src="pages.js?v=3"></script>
+<script src="data.js?v=4"></script>
+<script src="stats.js?v=4"></script>
+<script src="app.js?v=4"></script>
+<script src="player.js?v=4"></script>
+<script src="dynasty.js?v=4"></script>
+<script src="report.js?v=4"></script>
+<script src="pages.js?v=4"></script>
 </body>
 </html>

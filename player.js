@@ -31,6 +31,7 @@ function renderPlayer() {
     const yr = r.seasons[picked]?.year || r.year;
     body = `<section class="sec" aria-labelledby="carTitle"><div class="sec-head"><h2 id="carTitle">Career</h2><div class="sec-tools"><button type="button" class="btn btn-line" data-totals="">Enter season totals</button></div></div>
       ${statTable(groups, { label: "Career stats by season", heads: ["Season", "Year", "OVR", "GP"], left: 2 }, per.map(p => ({ sel: p.y === picked, attrs: `data-season="${p.y}"`, stats: p.stats, lead: `<th scope="row"><button type="button" class="link" data-season="${p.y}" aria-pressed="${p.y === picked}">${p.y}</button></th><td class="l">${esc(r.seasons[p.y]?.year || "–")}</td><td>${r.seasons[p.y]?.ovr ?? "–"}</td><td>${p.gp || "–"}</td>` })), { stats: career.stats, lead: `<th scope="row">Career</th><td></td><td></td><td>${career.gp || "–"}</td>` })}</section>
+    ${progressSection(r)}
     <section class="sec" aria-labelledby="logTitle"><div class="sec-head"><h2 id="logTitle">${picked} season</h2><div class="sec-tools">
       <label><span class="sr">Year in school in ${picked}</span><select id="seasonYear">${YEARS.map(v => `<option ${v === yr ? "selected" : ""}>${v}</option>`).join("")}</select></label>
       <button type="button" class="btn btn-main" data-game="">Add game</button></div></div>
@@ -47,13 +48,15 @@ function renderPlayer() {
       <h1 id="playerName" tabindex="-1">${esc(fullName(r))}</h1>${stars(r.stars)}
       <p class="class-line">${esc([r.pos + (r.arch ? " " + r.arch : ""), r.year, r.number && "#" + r.number].filter(Boolean).join(", "))}${onTeam(r) ? "" : `<br><b>${esc(statusText(r))}</b>`}</p>
       ${r.awards.length ? `<ul class="badges">${awardList(r).map(([n, y]) => `<li><b>${esc(n)}</b>${y.length ? " " + y.join(", ") : ""}</li>`).join("")}</ul>` : ""}
-      <div class="hero-actions"><button type="button" class="btn btn-hero" data-game="">Add game</button><button type="button" class="btn btn-ghost" data-edit="${esc(r.id)}">Edit recruit</button><button type="button" class="btn btn-ghost" data-status>Change status</button><button type="button" class="btn btn-ghost" data-award>${r.awards.length ? "Awards" : "Add award"}</button><a class="btn btn-ghost" href="#compare/${encodeURIComponent(r.id)}">Compare</a></div>
+      <div class="hero-actions"><button type="button" class="btn btn-hero" data-game="">Add game</button><button type="button" class="btn btn-ghost" data-edit="${esc(r.id)}">Edit recruit</button><button type="button" class="btn btn-ghost" data-status>Change status</button><button type="button" class="btn btn-ghost" data-award>${r.awards.length ? "Awards" : "Add award"}</button><a class="btn btn-ghost" href="#compare/${encodeURIComponent(r.id)}">Compare</a>${years.length ? `<button type="button" class="btn btn-ghost" data-card>Player card</button>` : ""}</div>
     </div><div class="rack" aria-hidden="true"><div class="rod"></div><span class="hang">${jersey(r, { away: true })}</span></div></div></header>
     <main class="wrap">${prev ? `<nav class="pager" aria-label="Other recruits"><a class="link" href="${playerLink(prev)}">Previous: ${esc(fullName(prev))}</a><a class="link" href="${playerLink(next)}">Next: ${esc(fullName(next))}</a></nav>` : ""}${years.length ? `<dl class="totals">${[["Career games", () => career.gp || "–"], ...headlines(r.pos)].map(([l, f]) => `<div><dt>${l}</dt><dd>${f(career.stats, career.gp)}</dd></div>`).join("")}</dl>` : ""}
     <div class="layout"><div>${body}</div><aside class="side">
       ${highs.length ? `<section><h2>Best games</h2><ul class="highs">${highs.map(([l, b]) => `<li><span>${l}</span><b>${whole(b.v)}</b><small>${esc(versus(b.g))}, ${b.g.season}</small></li>`).join("")}</ul></section>` : ""}
       <section><h2>Overall</h2>${overallList(r)}<button type="button" class="link" data-ovr>Update overall by season</button></section>
+      ${verdictSection(r)}
       <section><h2>About</h2><dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${r.notes ? `<p class="notes">${esc(r.notes)}</p>` : ""}<button type="button" class="link danger" data-del="${esc(r.id)}">Delete recruit</button></section></aside></div></main>`;
+  drawProgress(r);
   $("#seasonYear")?.addEventListener("change", e => {
     (r.seasons[picked] ||= {}).year = e.target.value;
     if (picked === seasonsOf(r).at(-1)) r.year = e.target.value;
@@ -299,12 +302,13 @@ $("#statDelete").addEventListener("click", () => {
   toast(mode.kind === "game" ? `Removed ${fullName(r)} from that game` : "Removed totals", () => undoTo(before));
 });
 $("#playerView").addEventListener("click", e => {
-  const t = e.target.closest("[data-game], [data-season], [data-totals], [data-usegames], [data-status], [data-award], [data-ovr]");
+  const t = e.target.closest("[data-game], [data-season], [data-totals], [data-usegames], [data-status], [data-award], [data-ovr], [data-card]");
   if (!t) return;
   const d = t.dataset;
   if ("status" in d) openStatus();
   else if ("award" in d) openAwards();
   else if ("ovr" in d) openOvr();
+  else if ("card" in d) openCard();
   else if ("game" in d) openGame(d.game);
   else if ("totals" in d) openTotals(d.totals);
   else if (d.season) { picked = +d.season; render(); $(`button[data-season="${picked}"]`).focus(); }

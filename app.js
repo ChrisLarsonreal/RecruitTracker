@@ -2,14 +2,17 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const KEY = "recruittracker.v1";
+// Each dynasty is saved under its own key. The index lists them and remembers the last one opened.
+const PREFIX = "recruittracker.", INDEX = PREFIX + "dynasties", OLD_KEY = PREFIX + "v1", TAB = PREFIX + "tab";
+const dynKey = id => PREFIX + "d." + id;
+let dyn = null, KEY = null; // the open dynasty
 const POSITIONS = POSITION_GROUPS.flatMap(g => g[1]);
 const groupOf = pos => (POSITION_GROUPS.find(g => g[1].includes(pos)) || [""])[0];
 
 /* ---------- saved data ---------- */
 const defaults = () => ({
   version: 1,
-  program: { name: "", primary: "#0f4d3a", secondary: "#f2b705", season: new Date().getFullYear() + 1 },
+  program: { name: "", label: "", primary: "#0f4d3a", secondary: "#f2b705", season: new Date().getFullYear() + 1 },
   recruits: [],
   games: [], // shared by every recruit who played in them
   view: "cards",
@@ -77,28 +80,61 @@ function cleanData(d) {
   for (const r of recruits) { const once = new Set(); r.games = r.games.filter(l => known.has(l.game) && !once.has(l.game) && once.add(l.game)); }
   return {
     version: 1,
-    program: { name: str(p.name, 32), primary: hex(p.primary, base.program.primary), secondary: hex(p.secondary, base.program.secondary), season: num(p.season, 2000, 2100) || base.program.season },
+    program: { name: str(p.name, 32), label: str(p.label, 40), primary: hex(p.primary, base.program.primary), secondary: hex(p.secondary, base.program.secondary), season: num(p.season, 2000, 2100) || base.program.season },
     recruits, games,
     view: ["table", "stats"].includes(d.view) ? d.view : "cards",
     changed: Number(d.changed) || 0, backup: Number(d.backup) || 0, snooze: Number(d.snooze) || 0,
   };
 }
 function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
-function load() {
+function readIndex() {
   try {
-    const d = JSON.parse(localStorage.getItem(KEY));
+    const x = JSON.parse(localStorage.getItem(INDEX));
+    if (x && Array.isArray(x.list)) return { last: str(x.last, 60), list: x.list.filter(d => d && /^[\w-]{1,60}$/.test(d.id)).map(d => ({ id: d.id, opened: Number(d.opened) || 0 })) };
+  } catch (e) { /* unreadable index: start a new one */ }
+  return { last: "", list: [] };
+}
+const writeIndex = x => localStorage.setItem(INDEX, JSON.stringify(x));
+function readDynasty(id) {
+  try {
+    const d = JSON.parse(localStorage.getItem(dynKey(id)));
     if (d && Array.isArray(d.recruits)) return cleanData(d);
   } catch (e) { /* nothing readable saved */ }
+  return null;
+}
+// Before dynasties existed there was one save. It becomes the first dynasty, and the original is left alone.
+function adoptOldSave() {
+  try {
+    if (localStorage.getItem(INDEX)) return;
+    const old = JSON.parse(localStorage.getItem(OLD_KEY));
+    if (!old || !Array.isArray(old.recruits) || !old.recruits.length && !old.program?.name) return;
+    const id = newId();
+    localStorage.setItem(dynKey(id), JSON.stringify(cleanData(old)));
+    const draft = localStorage.getItem(OLD_KEY + ".draft");
+    if (draft) localStorage.setItem(dynKey(id) + ".draft", draft);
+    writeIndex({ last: id, list: [{ id, opened: Date.now() }] });
+  } catch (e) { /* storage blocked or full: the old save is still there */ }
+}
+function load() {
+  adoptOldSave();
+  const x = readIndex(); let tab = "";
+  try { tab = sessionStorage.getItem(TAB); } catch (e) { /* fine */ }
+  for (const id of [tab, x.last]) {
+    const d = id && x.list.some(v => v.id === id) && readDynasty(id);
+    if (d) { dyn = id; KEY = dynKey(id); return d; }
+  }
   return defaults();
 }
 function save(real = true) {
-  if (real) data.changed = Date.now();
   $("#toast").hidden = true; // an old Undo must not roll back newer changes
+  if (!KEY) return false;
+  if (real) data.changed = Date.now();
   try { localStorage.setItem(KEY, JSON.stringify(data)); return true; }
   catch (e) { toast("This browser blocked saving. Download a backup before you close the page."); return false; }
 }
 let data = load();
-const ui = { q: "", cls: "", pos: "", stars: "", state: "", sort: "stars", dir: 1, lead: null, tab: "team", stat: { group: "passing", season: "", col: 3, dir: 1 } };
+const freshUi = () => ({ q: "", cls: "", pos: "", stars: "", state: "", sort: "stars", dir: 1, lead: null, tab: "team", stat: { group: "passing", season: "", col: 3, dir: 1 }, chart: { stat: "", view: "" } });
+const ui = freshUi();
 
 /* ---------- colors ---------- */
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -106,8 +142,8 @@ const lum = h => { const [r, g, b] = rgb(h).map(v => (v /= 255) <= .03928 ? v / 
 const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
 const inkOn = h => contrast(h, "#ffffff") >= 3 ? "#ffffff" : "#14181b";
 const darkenTo = (h, ratio) => { let c = rgb(h), out = h; for (let i = 0; i < 30 && contrast(out, "#ffffff") < ratio; i++) { c = c.map(v => v * .92); out = "#" + c.map(v => Math.round(v).toString(16).padStart(2, "0")).join(""); } return out; };
-function applyTheme() {
-  const { primary, secondary } = data.program, s = document.documentElement.style;
+function applyTheme({ primary, secondary } = data.program) {
+  const s = document.documentElement.style;
   s.setProperty("--team", primary);
   s.setProperty("--trim", secondary);
   s.setProperty("--on-team", inkOn(primary));
@@ -116,23 +152,23 @@ function applyTheme() {
 
 /* ---------- jersey ---------- */
 // The back of a jersey. "away" is the white version, used for five-stars and the rack.
-function jersey(r, { away = false, primary = data.program.primary, secondary = data.program.secondary } = {}) {
+const JERSEY = { body: "M71 9Q100 25 129 9L160 20Q177 28 185 60L194 93L161 104L156 86L158 187Q100 194 42 187L44 86L39 104L6 93L15 60Q23 28 40 20Z", collar: "M71 9Q100 25 129 9L133 11Q100 32 67 11Z", cuffs: "M9 82L42 93L39 104L6 93ZM191 82L158 93L161 104L194 93Z", seams: "M44 86Q47 62 41 42M156 86Q153 62 159 42" };
+function jerseyLook(r, { away = false, primary = data.program.primary, secondary = data.program.secondary } = {}) {
   const body = away ? "#ffffff" : primary;
   const main = away ? darkenTo(primary, 3) : (contrast(primary, "#ffffff") >= 2 ? "#ffffff" : "#14181b");
   let trim = secondary;
   if (contrast(trim, body) < 1.35) trim = main;
-  const outline = trim === main ? "none" : trim;
-  const name = (r.last || "").toUpperCase();
-  const big = r.number || r.pos || "";
-  const size = r.number ? (big.length > 1 ? 76 : 88) : big.length > 3 ? 38 : 48;
-  const nameSize = Math.min(19, 142 / Math.max(name.length, 1));
+  const name = (r.last || "").toUpperCase(), big = r.number || r.pos || "";
+  return { body, main, trim, outline: trim === main ? "none" : trim, name, big, size: r.number ? (big.length > 1 ? 76 : 88) : big.length > 3 ? 38 : 48, nameSize: Math.min(19, 142 / Math.max(name.length, 1)), bigY: r.number ? 146 : 128 };
+}
+function jersey(r, opt) {
+  const j = jerseyLook(r, opt);
   return `<svg class="jersey" viewBox="0 0 200 196" aria-hidden="true" focusable="false">
-    <path d="M71 9Q100 25 129 9L160 20Q177 28 185 60L194 93L161 104L156 86L158 187Q100 194 42 187L44 86L39 104L6 93L15 60Q23 28 40 20Z" fill="${body}" stroke="rgba(0,0,0,.22)" stroke-width="1.5" stroke-linejoin="round"/>
-    <path d="M71 9Q100 25 129 9L133 11Q100 32 67 11Z" fill="${trim}"/>
-    <path d="M9 82L42 93L39 104L6 93ZM191 82L158 93L161 104L194 93Z" fill="${trim}"/>
-    <path d="M44 86Q47 62 41 42M156 86Q153 62 159 42" fill="none" stroke="rgba(0,0,0,.16)" stroke-width="1.5"/>
-    <text x="100" y="59" font-size="${nameSize}" fill="${main}" class="j-name">${esc(name)}</text>
-    <text x="100" y="${r.number ? 146 : 128}" font-size="${size}" fill="${main}" stroke="${outline}" class="j-num">${esc(big)}</text>
+    <path d="${JERSEY.body}" fill="${j.body}" stroke="rgba(0,0,0,.22)" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="${JERSEY.collar}" fill="${j.trim}"/><path d="${JERSEY.cuffs}" fill="${j.trim}"/>
+    <path d="${JERSEY.seams}" fill="none" stroke="rgba(0,0,0,.16)" stroke-width="1.5"/>
+    <text x="100" y="59" font-size="${j.nameSize}" fill="${j.main}" class="j-name">${esc(j.name)}</text>
+    <text x="100" y="${j.bigY}" font-size="${j.size}" fill="${j.main}" stroke="${j.outline}" class="j-num">${esc(j.big)}</text>
   </svg>`;
 }
 const starPath = "M10 1.6l2.5 5.4 5.9.7-4.4 4 1.2 5.8L10 14.6l-5.2 2.9L6 11.7l-4.4-4 5.9-.7z";
@@ -169,9 +205,10 @@ function visible(from = scoped()) {
 /* ---------- page ---------- */
 const avg = (list, k) => { const v = list.map(r => r[k]).filter(Boolean); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 function render() {
-  applyTheme();
-  renderNav();
   const p = page();
+  applyTheme(p.name === "start" ? { primary: "#1a2024", secondary: "#1a2024" } : undefined);
+  document.body.classList.toggle("starting", p.name === "start");
+  renderNav();
   if (p.name === "player") renderPlayer(); else if (p.name === "home") renderHome(); else renderPage(p);
 }
 function renderHome() {
@@ -185,6 +222,7 @@ function renderHome() {
   $("#programName").textContent = name;
   $("#programName").classList.toggle("long", name.length > 12);
   document.title = data.program.name ? `${data.program.name} recruits` : "Recruit Tracker";
+  $("#dynLabel").textContent = data.program.label; $("#dynLabel").hidden = !data.program.label;
   $("#programBtn").textContent = data.program.name ? "Edit program" : "Set school and colors";
   const five = all.filter(r => r.stars === 5).length;
   const signed = `${all.length} ${ui.tab === "team" ? "current " : "former "}${all.length === 1 ? "recruit" : "recruits"}`, classes = new Set(all.map(r => r.classYear).filter(Boolean)).size;
@@ -425,7 +463,7 @@ function removeRecruit(id) {
   const r = data.recruits.find(x => x.id === id), before = JSON.stringify(data);
   if (!r) return;
   data.recruits = data.recruits.filter(x => x !== r);
-  save(); go("");
+  save(); goTo("team");
   toast(`Deleted ${fullName(r)}`, () => undoTo(before));
 }
 const undoTo = json => { data = cleanData(JSON.parse(json)); save(); render(); };
@@ -437,9 +475,15 @@ const paintProgram = () => {
   const o = { primary: P.primary.value, secondary: P.secondary.value }, r = { last: P.name.value.slice(0, 14), number: String(P.season.value).slice(-2) };
   $("#progPreview").innerHTML = jersey(r, o) + jersey(r, { ...o, away: true });
 };
-function openProgram() {
-  P.name.value = data.program.name; P.primary.value = data.program.primary; P.secondary.value = data.program.secondary; P.season.value = data.program.season;
-  paintProgram(); $("#programDialog").showModal();
+let making = false; // true while the form is for a new dynasty
+function openProgram(isNew) {
+  making = isNew === true;
+  const p = making ? defaults().program : data.program;
+  $("#progTitle").textContent = making ? "New dynasty" : "Edit program";
+  $("#progSave").textContent = making ? "Start dynasty" : "Save program";
+  $("#progErr").hidden = true;
+  P.name.value = p.name; P.label.value = p.label; P.primary.value = p.primary; P.secondary.value = p.secondary; P.season.value = p.season;
+  paintProgram(); $("#programDialog").showModal(); P.name.focus();
 }
 P.name.addEventListener("input", () => {
   const k = Object.keys(SCHOOLS).find(s => s.toLowerCase() === P.name.value.trim().toLowerCase());
@@ -448,29 +492,14 @@ P.name.addEventListener("input", () => {
 pf.addEventListener("input", paintProgram);
 pf.addEventListener("submit", e => {
   e.preventDefault();
-  data.program = { name: P.name.value.trim(), primary: P.primary.value, secondary: P.secondary.value, season: num(P.season.value, 2000, 2100) || data.program.season };
+  const base = making ? defaults().program : data.program;
+  const program = { name: P.name.value.trim(), label: P.label.value.trim(), primary: P.primary.value, secondary: P.secondary.value, season: num(P.season.value, 2000, 2100) || base.season };
+  if (making) {
+    if (!program.name) { $("#progErr").hidden = false; P.name.focus(); return; }
+    $("#programDialog").close(); createDynasty(program); return;
+  }
+  data.program = program;
   const ok = save(); render(); $("#programDialog").close(); if (ok) toast("Saved program");
-});
-
-/* ---------- backup ---------- */
-$("#exportBtn").addEventListener("click", () => {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-  a.download = "recruit-tracker-backup.json"; a.click();
-  data.backup = Date.now(); save(false); renderReminder();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-});
-$("#importBtn").addEventListener("click", () => $("#importFile").click());
-$("#importFile").addEventListener("change", async e => {
-  const f = e.target.files[0]; e.target.value = "";
-  if (!f) return;
-  try {
-    const d = JSON.parse(await f.text());
-    if (!d || !Array.isArray(d.recruits)) throw 0;
-    const before = data;
-    data = cleanData(d); data.backup = data.changed = Date.now(); clearFilters(); save(false); show();
-    toast(`Restored ${data.recruits.length} recruits`, () => { data = before; save(); render(); });
-  } catch { toast("That file isn’t a Recruit Tracker backup. Choose the .json file you downloaded."); }
 });
 
 /* ---------- events ---------- */
@@ -503,7 +532,7 @@ document.addEventListener("click", e => {
   else if (d.fstate) { toggle("state", d.fstate); $(`[data-fstate="${d.fstate}"]`)?.focus(); }
 });
 $("#addBtn").addEventListener("click", () => openForm());
-$("#programBtn").addEventListener("click", openProgram);
+$("#programBtn").addEventListener("click", () => openProgram());
 $("#q").addEventListener("input", e => { ui.q = e.target.value; renderList(); });
 $("#fClass").addEventListener("change", e => { ui.cls = e.target.value; render(); });
 $("#fPos").addEventListener("change", e => {
@@ -525,4 +554,3 @@ document.addEventListener("wheel", e => { if (e.target === document.activeElemen
 $("#fStars").addEventListener("change", e => { ui.stars = e.target.value; render(); });
 $("#leadSeason").addEventListener("change", e => { ui.lead = e.target.value; renderLeaders(inClass()); });
 $("#sort").addEventListener("change", e => { ui.sort = e.target.value; ui.dir = 1; renderList(); });
-window.addEventListener("storage", e => { if (e.key === KEY) { data = load(); render(); } });

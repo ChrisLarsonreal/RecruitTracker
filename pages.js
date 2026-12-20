@@ -6,20 +6,20 @@ addEventListener("scroll", () => { if (!$("#homeView").hidden) homeScroll = scro
 function page() {
   let h; try { h = location.hash.slice(1).split("/").map(decodeURIComponent); } catch { h = []; }
   const find = id => data.recruits.find(r => r.id === id);
+  if (!dyn || !h[0]) return { name: "start" };
   if (h[0] === "player" && find(h[1])) return { name: "player", recruit: find(h[1]) };
   if (h[0] === "game" && (h[1] === "new" || gameById(h[1]))) return { name: "game", id: h[1], season: num(h[2], 2000, 2100) };
   if (h[0] === "season") return { name: "season", season: num(h[1], 2000, 2100) || programSeasons()[0] };
+  if (h[0] === "classes") return { name: "classes", year: num(h[1], 2000, 2100) };
+  if (h[0] === "opponents") return { name: "opponents", opp: (h[1] || "").toLowerCase() };
   if (h[0] === "records") return { name: "records" };
   if (h[0] === "roster" && data.recruits.length) return { name: "roster" };
   if (h[0] === "compare") return { name: "compare", a: find(h[1]), b: find(h[2]) };
   return { name: "home" };
 }
 const route = () => page().recruit || null;
-function goTo(hash) {
-  if (hash) location.hash = hash;
-  else { history.pushState(null, "", location.pathname + location.search); show(); }
-}
-const go = id => goTo(id ? "player/" + encodeURIComponent(id) : "");
+function goTo(hash) { location.hash = hash; show(); }
+const go = id => goTo("player/" + encodeURIComponent(id));
 let shown = null;
 function show() {
   const p = page(), here = location.hash;
@@ -33,32 +33,28 @@ function show() {
   scrollTo(0, p.name === "home" ? back : 0);
   if (!first) $({ home: "#programName", player: "#playerName" }[p.name] || "#pageView h1").focus({ preventScroll: true });
 }
-addEventListener("hashchange", show);
-addEventListener("popstate", show);
+const moved = () => { if (shown !== location.hash) show(); };
+addEventListener("hashchange", moved);
+addEventListener("popstate", moved);
 function renderNav() {
   const n = page().name, link = (h, l, on) => `<a href="#${h}" ${on ? 'aria-current="page"' : ""}>${l}</a>`;
   const played = data.games.length ? Math.max(...data.games.map(g => g.season)) : programSeasons()[0];
-  $("#nav").innerHTML = link("", "Recruits", ["home", "player", "roster"].includes(n)) + link("season/" + played, "Seasons", n === "season") + link("records", "Records", n === "records") + link("compare", "Compare", n === "compare") + link("game/new", "Log a game", n === "game").replace("<a ", '<a class="log" ');
+  $("#nav").innerHTML = `${link("", "Dynasties").replace("<a ", '<a class="sw" ')}<div class="nav-main">${link("team", "Recruits", ["home", "player", "roster"].includes(n))}${link("classes", "Report card", n === "classes")}${link("season/" + played, "Seasons", n === "season")}${link("opponents", "Opponents", n === "opponents")}${link("records", "Records", n === "records")}${link("compare", "Compare", n === "compare")}</div>${link("game/new", "Log a game", n === "game").replace("<a ", '<a class="log" ')}`;
+  const cur = $(".nav-main [aria-current]"), box = $(".nav-main");
+  if (cur && box.scrollWidth > box.clientWidth) box.scrollLeft = cur.offsetLeft - box.offsetLeft - 60;
 }
 const subHero = (title, text, actions = "") => `<header class="hero sub"><div class="wrap hero-copy"><h1 tabindex="-1">${title}</h1>${text ? `<p class="class-line">${text}</p>` : ""}${actions ? `<div class="hero-actions">${actions}</div>` : ""}</div></header>`;
 function renderPage(p) {
   const el = $("#pageView");
-  el.innerHTML = { season: seasonPage, records: recordsPage, compare: comparePage, game: gamePage, roster: rosterPage }[p.name](p);
-  document.title = `${$("h1", el).textContent} | ${data.program.name || "Recruit Tracker"}`;
+  el.innerHTML = { start: startPage, classes: classesPage, opponents: opponentsPage, season: seasonPage, records: recordsPage, compare: comparePage, game: gamePage, roster: rosterPage }[p.name](p);
+  document.title = p.name === "start" ? "Recruit Tracker" : `${$("h1", el).textContent} | ${data.program.name || "Recruit Tracker"}`;
 }
 
 /* ---------- season page ---------- */
 function seasonPage({ season: y }) {
   const games = data.games.filter(g => g.season === y).sort(gameOrder), { w, l } = tally(games), scored = games.filter(g => g.us != null && g.them != null);
   const avgOf = k => scored.length ? fmt(scored.reduce((n, g) => n + g[k], 0) / scored.length, 1) : "–";
-  const lines = {}; data.recruits.forEach(r => r.games.forEach(x => (lines[x.game] ||= []).push([r, x.stats])));
-  const star = g => { // the player with the most notable line
-    const worth = s => (s.pYds || 0) / 25 + (s.pTD || 0) * 4 - (s.pInt || 0) * 2 + ((s.rYds || 0) + (s.cYds || 0)) / 10 + ((s.rTD || 0) + (s.cTD || 0) + (s.dTD || 0) + (s.tKrTD || 0) + (s.tPrTD || 0)) * 6 + tackles(s) * .8 + (s.dSck || 0) * 3 + (s.dInt || 0) * 5 + (s.dFF || 0) * 3 + (s.kFgm || 0) * 2;
-    const best = (lines[g.id] || []).map(([r, s]) => [r, s, worth(s)]).sort((a, b) => b[2] - a[2])[0];
-    if (!best || best[2] <= 0) return "–";
-    const line = headlines(best[0].pos).slice(0, 2).map(([lab, f]) => [f(best[1], 1), lab.toLowerCase().replace(/tds/, "TDs")]).filter(x => !["–", "0"].includes(x[0])).map(([v, lab]) => `${v} ${v === "1" ? lab.replace(/(yard|TD|tackle|sack|goal|punt)s/, "$1") : lab}`).join(", ");
-    return `<a class="link" href="${playerLink(best[0])}">${esc(fullName(best[0]))}</a>${line ? ` <span class="soft">${line}</span>` : ""}`;
-  };
+  const lines = gameLines(), star = g => topPerformer(g, lines);
   const boards = leaderBoards(data.recruits, y);
   const awards = data.recruits.flatMap(r => r.awards.filter(a => a.season === y).map(a => [a.name, r])).sort((a, b) => (AWARDS.indexOf(a[0]) + 1 || 99) - (AWARDS.indexOf(b[0]) + 1 || 99));
   const improved = data.recruits.map(r => [r, jump(r, y)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 5);
@@ -71,7 +67,7 @@ function seasonPage({ season: y }) {
     <div class="sec-tools season-pick"><label>Season<select id="seasonPick">${[...new Set([...programSeasons(), y])].sort((a, b) => b - a).map(v => `<option ${v === y ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>
     ${scored.length ? `<dl class="totals">${[["Record", `${w}–${l}`], ["Points per game", avgOf("us")], ["Points allowed per game", avgOf("them")], ["Home record", (t => `${t.w}–${t.l}`)(tally(games.filter(g => g.site === "home")))], ["Away record", (t => `${t.w}–${t.l}`)(tally(games.filter(g => g.site === "away")))]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}
     <div class="layout${side ? "" : " solo"}"><div>
-      <section class="sec"><div class="sec-head"><h2>Games</h2></div>${games.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="${y} games"><table class="pin"><thead><tr>${["Game", "Week", "Result", "Top performer", "Recruits"].map((h, i) => `<th scope="col" class="plain${i === 4 ? " n" : ""}">${h}</th>`).join("")}<th scope="col" class="plain"><span class="sr">Edit</span></th></tr></thead><tbody>${games.map(g => `<tr data-go="game/${encodeURIComponent(g.id)}"><th scope="row">${esc(versus(g))}</th><td class="soft">${esc(when(g))}</td><td class="${g.us > g.them ? "win" : "loss"}">${score(g)}</td><td>${star(g)}</td><td class="n">${(lines[g.id] || []).length}</td><td class="n"><a class="link" href="#game/${encodeURIComponent(g.id)}" aria-label="Edit ${esc(versus(g))}">Edit</a></td></tr>`).join("")}</tbody></table></div>` : `<p class="hint">Log a game and your schedule, record and top performers show up here.</p>`}</section>
+      <section class="sec"><div class="sec-head"><h2>Games</h2></div>${games.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="${y} games"><table class="pin"><thead><tr>${["Game", "Week", "Result", "Top performer", "Recruits"].map((h, i) => `<th scope="col" class="plain${i === 4 ? " n" : ""}">${h}</th>`).join("")}<th scope="col" class="plain"><span class="sr">Edit</span></th></tr></thead><tbody>${games.map(g => `<tr data-go="game/${encodeURIComponent(g.id)}"><th scope="row"><a class="link" href="#opponents/${encodeURIComponent(g.opp)}">${esc(versus(g))}</a></th><td class="soft">${esc(when(g))}</td><td class="${g.us > g.them ? "win" : "loss"}">${score(g)}</td><td>${star(g)}</td><td class="n">${(lines[g.id] || []).length}</td><td class="n"><a class="link" href="#game/${encodeURIComponent(g.id)}" aria-label="Edit ${esc(versus(g))}">Edit</a></td></tr>`).join("")}</tbody></table></div>` : `<p class="hint">Log a game and your schedule, record and top performers show up here.</p>`}</section>
       ${boards ? `<section class="sec"><div class="sec-head"><h2>Season leaders</h2></div><div class="boards">${boards}</div></section>` : ""}
     </div>${side ? `<aside class="side">${side}</aside>` : ""}</div></main>`;
 }
@@ -127,17 +123,16 @@ function saveRoster(f) {
     r.dev = v("dev");
     if (v("status") !== r.status) { r.status = v("status"); r.leftYear = r.status === "team" ? null : y; moved++; }
   }
-  const ok = save(); goTo("");
+  const ok = save(); goTo("team");
   if (ok) toast(moved ? `Saved roster. ${moved} moved to Alumni.` : "Saved roster", () => undoTo(before));
 }
 
 /* ---------- log a whole game ---------- */
-const DRAFT = KEY + ".draft";
 let entry = null; // { id, f: game details, rows: { recruitId: { on, s } }, extra: { section: [groups] }, all, restored }
 const gameFields = ["season", "week", "type", "opp", "site", "us", "them"];
 function startEntry(p) {
   try {
-    const d = JSON.parse(localStorage.getItem(DRAFT));
+    const d = JSON.parse(localStorage.getItem(KEY + ".draft"));
     if (d && d.id === p.id && d.f && d.rows) return { extra: {}, ...d, restored: true };
   } catch { /* no draft */ }
   const g = gameById(p.id), rows = {};
@@ -147,8 +142,8 @@ function startEntry(p) {
   picked = null;
   return { id: p.id, f, rows, extra: {}, all: false, restored: false };
 }
-const keepDraft = () => { try { localStorage.setItem(DRAFT, JSON.stringify(entry)); } catch { /* still on screen */ } };
-const dropDraft = () => { entry = null; try { localStorage.removeItem(DRAFT); } catch { /* nothing saved */ } };
+const keepDraft = () => { try { localStorage.setItem(KEY + ".draft", JSON.stringify(entry)); } catch { /* still on screen */ } };
+const dropDraft = () => { entry = null; try { localStorage.removeItem(KEY + ".draft"); } catch { /* nothing saved */ } };
 const twin = () => data.games.find(g => g.id !== entry.id && g.season === +entry.f.season && String(g.week ?? "") === String(entry.f.week ?? "") && g.type === entry.f.type && g.opp.toLowerCase() === String(entry.f.opp || "").trim().toLowerCase());
 function gamePage(p) {
   if (!entry || entry.id !== p.id) entry = startEntry(p);
