@@ -1,0 +1,391 @@
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const KEY = "recruittracker.v1";
+const POSITIONS = POSITION_GROUPS.flatMap(g => g[1]);
+const groupOf = pos => (POSITION_GROUPS.find(g => g[1].includes(pos)) || [""])[0];
+
+/* ---------- saved data ---------- */
+const defaults = () => ({
+  version: 1,
+  program: { name: "", primary: "#0f4d3a", secondary: "#f2b705", season: new Date().getFullYear() + 1 },
+  recruits: [],
+  view: "cards",
+});
+const hex = (v, d) => /^#[0-9a-f]{6}$/i.test(v) ? v : d;
+const num = (v, lo, hi) => { if (v === "" || v == null) return null; const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null; };
+const str = (v, n) => typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, n) : "";
+
+// Every recruit passes through here, whether typed in or restored from a file.
+function cleanRecruit(r) {
+  return {
+    id: str(r.id, 60) || newId(),
+    added: Number(r.added) || Date.now(),
+    first: str(r.first, 30), last: str(r.last, 30),
+    number: /^\d{1,2}$/.test(str(r.number, 2)) ? str(r.number, 2) : "",
+    pos: POSITIONS.includes(r.pos) ? r.pos : "ATH",
+    arch: str(r.arch, 40),
+    stars: num(r.stars, 0, 5) || 0,
+    ovr: num(r.ovr, 0, 99), natRank: num(r.natRank, 1, 99999), posRank: num(r.posRank, 1, 99999),
+    dev: str(r.dev, 12), gem: str(r.gem, 8),
+    city: str(r.city, 40), state: STATES[r.state] || r.state === "INTL" ? r.state : "",
+    classYear: num(r.classYear, 2000, 2100), year: YEARS.includes(r.year) ? r.year : "Freshman",
+    source: str(r.source, 20) || "High school",
+    ft: num(r.ft, 4, 7), inch: num(r.inch, 0, 11), weight: num(r.weight, 100, 450),
+    notes: str(r.notes, 600),
+    games: Array.isArray(r.games) ? r.games : [], // per-game stats will go here
+  };
+}
+function cleanData(d) {
+  const base = defaults(), p = d.program || {}, seen = new Set();
+  return {
+    version: 1,
+    program: { name: str(p.name, 32), primary: hex(p.primary, base.program.primary), secondary: hex(p.secondary, base.program.secondary), season: num(p.season, 2000, 2100) || base.program.season },
+    recruits: d.recruits.filter(r => r && typeof r === "object").map(cleanRecruit).map(r => { if (seen.has(r.id)) r.id = newId(); seen.add(r.id); return r; }),
+    view: d.view === "table" ? "table" : "cards",
+  };
+}
+function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY));
+    if (d && Array.isArray(d.recruits)) return cleanData(d);
+  } catch (e) { /* nothing readable saved */ }
+  return defaults();
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(data)); return true; }
+  catch (e) { toast("This browser blocked saving. Download a backup before you close the page."); return false; }
+}
+let data = load();
+const ui = { q: "", cls: "", pos: "", stars: "", state: "", sort: "stars", dir: 1 };
+
+/* ---------- colors ---------- */
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const lum = h => { const [r, g, b] = rgb(h).map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+const inkOn = h => contrast(h, "#ffffff") >= 3 ? "#ffffff" : "#14181b";
+const darkenTo = (h, ratio) => { let c = rgb(h), out = h; for (let i = 0; i < 30 && contrast(out, "#ffffff") < ratio; i++) { c = c.map(v => v * .92); out = "#" + c.map(v => Math.round(v).toString(16).padStart(2, "0")).join(""); } return out; };
+function applyTheme() {
+  const { primary, secondary } = data.program, s = document.documentElement.style;
+  s.setProperty("--team", primary);
+  s.setProperty("--trim", secondary);
+  s.setProperty("--on-team", inkOn(primary));
+  s.setProperty("--team-ink", darkenTo(primary, 5));
+}
+
+/* ---------- jersey ---------- */
+// The back of a jersey. "away" is the white version, used for five-stars and the rack.
+function jersey(r, { away = false, primary = data.program.primary, secondary = data.program.secondary } = {}) {
+  const body = away ? "#ffffff" : primary;
+  const main = away ? darkenTo(primary, 3) : (contrast(primary, "#ffffff") >= 2 ? "#ffffff" : "#14181b");
+  let trim = secondary;
+  if (contrast(trim, body) < 1.35) trim = main;
+  const outline = trim === main ? "none" : trim;
+  const name = (r.last || "").toUpperCase();
+  const big = r.number || r.pos || "";
+  const size = r.number ? (big.length > 1 ? 76 : 88) : big.length > 3 ? 38 : 48;
+  const nameSize = Math.min(19, 142 / Math.max(name.length, 1));
+  return `<svg class="jersey" viewBox="0 0 200 196" aria-hidden="true" focusable="false">
+    <path d="M71 9Q100 25 129 9L160 20Q177 28 185 60L194 93L161 104L156 86L158 187Q100 194 42 187L44 86L39 104L6 93L15 60Q23 28 40 20Z" fill="${body}" stroke="rgba(0,0,0,.22)" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M71 9Q100 25 129 9L133 11Q100 32 67 11Z" fill="${trim}"/>
+    <path d="M9 82L42 93L39 104L6 93ZM191 82L158 93L161 104L194 93Z" fill="${trim}"/>
+    <path d="M44 86Q47 62 41 42M156 86Q153 62 159 42" fill="none" stroke="rgba(0,0,0,.16)" stroke-width="1.5"/>
+    <text x="100" y="59" font-size="${nameSize}" fill="${main}" class="j-name">${esc(name)}</text>
+    <text x="100" y="${r.number ? 146 : 128}" font-size="${size}" fill="${main}" stroke="${outline}" class="j-num">${esc(big)}</text>
+  </svg>`;
+}
+const starPath = "M10 1.6l2.5 5.4 5.9.7-4.4 4 1.2 5.8L10 14.6l-5.2 2.9L6 11.7l-4.4-4 5.9-.7z";
+const stars = n => `<span class="stars" role="img" aria-label="${n ? n + (n === 1 ? " star" : " stars") : "Not rated"}">${[1, 2, 3, 4, 5].map(i => `<svg viewBox="0 0 20 20" class="${i <= n ? "on" : ""}"><path d="${starPath}"/></svg>`).join("")}</span>`;
+const fullName = r => [r.first, r.last].filter(Boolean).join(" ");
+const home = r => r.state === "INTL" ? (r.city || "Outside the US") : [r.city, r.state].filter(Boolean).join(", ");
+
+/* ---------- filtering ---------- */
+const scoped = () => data.recruits.filter(r => !ui.cls || String(r.classYear) === ui.cls);
+const SORTS = {
+  stars: (a, b) => b.stars - a.stars || (b.ovr ?? -1) - (a.ovr ?? -1) || (a.natRank ?? 1e6) - (b.natRank ?? 1e6),
+  ovr: (a, b) => (b.ovr ?? -1) - (a.ovr ?? -1),
+  name: (a, b) => a.last.localeCompare(b.last) || a.first.localeCompare(b.first),
+  pos: (a, b) => POSITIONS.indexOf(a.pos) - POSITIONS.indexOf(b.pos),
+  natRank: (a, b) => (a.natRank ?? 1e6) - (b.natRank ?? 1e6),
+  classYear: (a, b) => (b.classYear ?? 0) - (a.classYear ?? 0),
+  added: (a, b) => b.added - a.added,
+  arch: (a, b) => a.arch.localeCompare(b.arch),
+  home: (a, b) => (a.state || "~").localeCompare(b.state || "~") || a.city.localeCompare(b.city),
+  year: (a, b) => YEARS.indexOf(a.year) - YEARS.indexOf(b.year),
+  dev: (a, b) => ["Elite", "Star", "Impact", "Normal", ""].indexOf(a.dev) - ["Elite", "Star", "Impact", "Normal", ""].indexOf(b.dev),
+};
+function visible() {
+  const q = ui.q.trim().toLowerCase();
+  return scoped().filter(r =>
+    (!ui.pos || (ui.pos.startsWith("g:") ? groupOf(r.pos) === ui.pos.slice(2) : r.pos === ui.pos)) &&
+    (!ui.stars || r.stars === +ui.stars) && (!ui.state || r.state === ui.state) &&
+    (!q || [fullName(r), home(r), STATES[r.state], r.arch, r.pos, r.notes].join(" ").toLowerCase().includes(q))
+  ).sort((a, b) => ui.dir * SORTS[ui.sort](a, b) || SORTS.stars(a, b) || SORTS.name(a, b));
+}
+
+/* ---------- page ---------- */
+const avg = (list, k) => { const v = list.map(r => r[k]).filter(Boolean); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+function render() {
+  applyTheme();
+  const years = [...new Set(data.recruits.map(r => r.classYear).filter(Boolean))].sort((a, b) => b - a);
+  if (ui.cls && !years.includes(+ui.cls)) ui.cls = "";
+  $("#fClass").innerHTML = `<option value="">All classes</option>` + years.map(y => `<option value="${y}">${y} class</option>`).join("");
+  $("#fClass").value = ui.cls;
+  const all = scoped(), any = data.recruits.length > 0;
+
+  const name = data.program.name || "Your program";
+  $("#programName").textContent = name;
+  $("#programName").classList.toggle("long", name.length > 12);
+  document.title = data.program.name ? `${data.program.name} recruits` : "Recruit Tracker";
+  $("#programBtn").textContent = data.program.name ? "Edit program" : "Set school and colors";
+  const five = all.filter(r => r.stars === 5).length;
+  const signed = `${all.length} ${all.length === 1 ? "recruit" : "recruits"}`;
+  $("#classLine").textContent = !any ? `The ${data.program.season} class starts with your first recruit.`
+    : `${ui.cls ? `The ${ui.cls} class has ${signed}` : `${signed} across ${years.length || 1} ${years.length > 1 ? "classes" : "class"}`}${five ? `, including ${five} five-star${five > 1 ? "s" : ""}` : ""}.`;
+
+  const top = [...all].sort((a, b) => SORTS.stars(a, b) || SORTS.name(a, b)).slice(0, 3);
+  $("#rack").innerHTML = `<div class="rod"></div>` + (top.length
+    ? top.map(r => `<button type="button" class="hang" data-open="${esc(r.id)}" aria-label="Open ${esc(fullName(r))}">${jersey(r, { away: true })}</button>`).join("")
+    : `<span class="hang" aria-hidden="true">${jersey({ last: "", number: String(data.program.season).slice(-2) }, { away: true })}</span>`);
+
+  const rated = all.filter(r => r.stars), blue = rated.filter(r => r.stars >= 4).length;
+  const aS = avg(all, "stars"), aO = avg(all, "ovr"), elite = all.filter(r => r.dev === "Elite" || r.dev === "Star").length;
+  $("#totals").hidden = !any;
+  $("#totals").innerHTML = [
+    ["Recruits", all.length], ["Average stars", aS ? aS.toFixed(2) : "–"], ["Average overall", aO ? aO.toFixed(1) : "–"],
+    ["Four and five-stars", rated.length ? Math.round(blue / rated.length * 100) + "%" : "–"], ["Star or Elite development", elite],
+  ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+
+  $("#side").hidden = $("#filters").hidden = $(".roster-head").hidden = !any;
+  document.body.classList.toggle("is-empty", !any);
+  renderSide(all);
+  renderList();
+}
+
+function bar(label, n, max, attrs, on) {
+  return `<button type="button" class="bar${on ? " on" : ""}" ${attrs} aria-pressed="${!!on}" ${n || on ? "" : "disabled"}><span class="bar-l">${label}</span><span class="bar-t"><i style="width:${max ? n / max * 100 : 0}%"></i></span><b>${n}</b></button>`;
+}
+function renderSide(all) {
+  const c = n => all.filter(r => r.stars === n).length, sMax = Math.max(...[1, 2, 3, 4, 5].map(c));
+  $("#starBars").innerHTML = [5, 4, 3, 2, 1].map(n => bar(stars(n), c(n), sMax, `data-fstars="${n}"`, ui.stars === String(n))).join("");
+
+  const g = POSITION_GROUPS.map(([k]) => [k, all.filter(r => groupOf(r.pos) === k).length]), gMax = Math.max(...g.map(x => x[1]));
+  $("#posBars").innerHTML = g.filter(([k, n]) => k !== "Athlete" || n).map(([k, n]) => bar(k, n, gMax, `data-fpos="g:${k}"`, ui.pos === "g:" + k)).join("");
+
+  const st = {}; all.forEach(r => { if (r.state) st[r.state] = (st[r.state] || 0) + 1; });
+  const mx = Math.max(1, ...Object.entries(st).filter(([k]) => k !== "INTL").map(x => x[1]));
+  $("#map").innerHTML = MAP_ROWS.join(" ").split(" ").map(s => {
+    if (s === "--") return "<span></span>";
+    const n = st[s] || 0;
+    return `<button type="button" data-fstate="${s}" class="${n ? "has" : ""}${ui.state === s ? " on" : ""}" style="--heat:${n ? 45 + 55 * n / mx : 0}%" ${n || ui.state === s ? "" : "disabled"} aria-pressed="${ui.state === s}" aria-label="${STATES[s]}: ${n}" title="${STATES[s]}: ${n}">${s}</button>`;
+  }).join("");
+  const best = Object.entries(st).filter(([k]) => k !== "INTL").sort((a, b) => b[1] - a[1]);
+  $("#mapHint").textContent = best.length ? (best.length === 1 || best[0][1] > best[1][1] ? `${STATES[best[0][0]]} leads with ${best[0][1]}.` : `${best.length} states so far.`) + " Pick a state to filter." : "Add a hometown state to fill in the map.";
+}
+
+const COLS = [["name", "Name"], ["pos", "Pos"], ["stars", "Stars"], ["ovr", "Overall"], ["arch", "Archetype"], ["dev", "Development"], ["home", "Hometown"], ["classYear", "Class"], ["natRank", "Nat. rank"], ["year", "Year"]];
+function renderList() {
+  const el = $("#list"), list = visible();
+  $$("[data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === data.view));
+  $("#fPos").value = ui.pos; $("#fStars").value = ui.stars;
+  $("#sort").value = $(`#sort option[value="${ui.sort}"]`) ? ui.sort : "";
+  const filtered = ui.q.trim() || ui.pos || ui.stars || ui.state || ui.cls;
+  const note = $("#filterNote");
+  note.hidden = !filtered || !data.recruits.length;
+  note.innerHTML = `Showing ${list.length} of ${data.recruits.length}${ui.state ? ` from ${esc(STATES[ui.state])}` : ""} <button type="button" class="link" data-clear>Clear filters</button>`;
+
+  if (!data.recruits.length) {
+    el.innerHTML = `<div class="empty"><h2>No recruits yet</h2><p>Add a player with their star rating, position, archetype, hometown and class. Your class averages and recruiting map build themselves from there.</p><button type="button" class="btn btn-main" data-add>Add your first recruit</button></div>`;
+  } else if (!list.length) {
+    el.innerHTML = `<div class="empty"><h2>No recruits match</h2><p>Try a different search or clear the filters.</p><button type="button" class="btn btn-line" data-clear>Clear filters</button></div>`;
+  } else if (data.view === "cards") {
+    el.innerHTML = `<ul class="cards">${list.map(r => `<li><button type="button" class="card${r.stars === 5 ? " five" : ""}" data-open="${esc(r.id)}">
+      <span class="locker">${jersey(r, { away: r.stars === 5 })}${r.ovr != null ? `<span class="ovr"><b>${r.ovr}</b> overall</span>` : ""}</span>
+      <span class="info"><span class="nm">${esc(fullName(r))}</span>${stars(r.stars)}
+      <span class="ln"><b>${esc(r.pos)}</b> ${esc(r.arch)}</span>
+      <span class="ln soft">${esc(home(r) || "Hometown not set")}</span>
+      <span class="ln soft">${esc([r.year, r.classYear ? r.classYear + " class" : ""].filter(Boolean).join(", "))}</span>
+      ${r.dev && r.dev !== "Normal" || r.gem ? `<span class="tags">${r.dev && r.dev !== "Normal" ? `<span class="tag dev-${esc(r.dev.toLowerCase())}">${esc(r.dev)} development</span>` : ""}${r.gem ? `<span class="tag">${esc(r.gem)}</span>` : ""}</span>` : ""}</span>
+    </button></li>`).join("")}</ul>`;
+  } else {
+    const x = $(".table-wrap")?.scrollLeft || 0;
+    el.innerHTML = `<div class="table-wrap" tabindex="0" role="region" aria-label="Recruits table"><table><thead><tr>${COLS.map(([k, l]) => `<th scope="col" ${ui.sort === k ? `aria-sort="${(ui.dir === 1) !== ["stars", "ovr", "classYear"].includes(k) ? "ascending" : "descending"}"` : ""} class="${["ovr", "natRank", "classYear"].includes(k) ? "n" : ""}"><button type="button" data-sort="${k}">${l}</button></th>`).join("")}</tr></thead>
+      <tbody>${list.map(r => `<tr data-open="${esc(r.id)}"><th scope="row"><button type="button" class="link" data-open="${esc(r.id)}">${esc(fullName(r))}</button></th><td><b>${esc(r.pos)}</b></td><td>${stars(r.stars)}</td><td class="n">${r.ovr ?? "–"}</td><td>${esc(r.arch || "–")}</td><td>${esc(r.dev || "–")}</td><td>${esc(home(r) || "–")}</td><td class="n">${r.classYear ?? "–"}</td><td class="n">${r.natRank ?? "–"}</td><td>${esc(r.year)}</td></tr>`).join("")}</tbody></table></div>`;
+    $(".table-wrap").scrollLeft = x;
+  }
+}
+
+/* ---------- recruit form ---------- */
+const form = $("#recruitForm"), F = form.elements;
+let editing = null;
+const opts = (list, first) => (first != null ? `<option value="">${first}</option>` : "") + list.map(v => `<option>${esc(v)}</option>`).join("");
+const posOptions = POSITION_GROUPS.map(([g, p]) => `<optgroup label="${g}">${opts(p)}</optgroup>`).join("");
+F.pos.innerHTML = posOptions;
+F.year.innerHTML = opts(YEARS);
+F.state.innerHTML = `<option value="">Choose a state</option>` + Object.entries(STATES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("") + `<option value="INTL">Outside the US</option>`;
+$("#fPos").innerHTML = `<option value="">All positions</option>` + POSITION_GROUPS.map(([g, p]) => p.length > 1 ? `<optgroup label="${g}"><option value="g:${g}">All ${g.toLowerCase()}</option>${opts(p)}</optgroup>` : `<option value="g:${g}">${g}</option>`).join("");
+$("#starInput").innerHTML = [1, 2, 3, 4, 5].map(n => `<label><input type="radio" name="stars" value="${n}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="${starPath}"/></svg><span class="sr">${n} star${n > 1 ? "s" : ""}</span></label>`).join("") + `<span id="starText"></span>`;
+
+function setArch(pos, value = "") {
+  const list = ARCHETYPES[pos] || [];
+  F.arch.innerHTML = opts(list, "Choose one") + `<option value="__other">Something else</option>`;
+  const other = value && !list.includes(value);
+  F.arch.value = other ? "__other" : value;
+  F.archOther.value = other ? value : "";
+  $("#archOtherWrap").hidden = !other;
+}
+const formRecruit = () => {
+  const o = Object.fromEntries(new FormData(form));
+  if (o.arch === "__other") o.arch = o.archOther;
+  return o;
+};
+function paintForm() {
+  const n = +(F.stars.value || 0);
+  $$("#starInput label").forEach((l, i) => l.classList.toggle("on", i < n));
+  $("#starText").textContent = n ? `${n} star${n > 1 ? "s" : ""}` : "Not rated";
+  const r = formRecruit();
+  $("#preview").className = "preview" + (n === 5 ? " five" : "");
+  $("#preview").innerHTML = jersey({ ...r, number: /^\d{1,2}$/.test(r.number) ? r.number : "" }, { away: n === 5 });
+}
+function openForm(r, keep = {}) {
+  editing = r ? r.id : null;
+  form.reset();
+  const v = r || { pos: "QB", classYear: data.program.season, year: "Freshman", source: "High school", ...keep };
+  for (const k of ["first", "last", "number", "pos", "ovr", "natRank", "posRank", "dev", "gem", "city", "state", "classYear", "year", "source", "ft", "inch", "weight", "notes"]) F[k].value = v[k] ?? "";
+  if (r?.stars) F.stars.value = r.stars;
+  setArch(v.pos, v.arch);
+  $("#formTitle").textContent = r ? `Edit ${fullName(r)}` : "Add recruit";
+  $("#saveBtn").textContent = r ? "Save changes" : "Add recruit";
+  $("#saveMore").hidden = !!r;
+  $("#lastErr").hidden = true; F.last.removeAttribute("aria-invalid");
+  paintForm();
+  const d = $("#recruitDialog");
+  if (!d.open) d.showModal();
+  $(".dlg-body", d).scrollTop = 0;
+  F.first.focus();
+}
+F.pos.addEventListener("change", () => setArch(F.pos.value));
+F.arch.addEventListener("change", () => { const o = F.arch.value === "__other"; $("#archOtherWrap").hidden = !o; if (o) F.archOther.focus(); });
+form.addEventListener("input", paintForm);
+F.last.addEventListener("input", () => { $("#lastErr").hidden = true; F.last.removeAttribute("aria-invalid"); });
+form.addEventListener("change", paintForm);
+F.number.addEventListener("input", () => { F.number.value = F.number.value.replace(/\D/g, ""); });
+form.addEventListener("submit", e => {
+  e.preventDefault();
+  if (!F.last.value.trim()) { $("#lastErr").hidden = false; F.last.setAttribute("aria-invalid", "true"); F.last.focus(); return; }
+  const old = data.recruits.find(r => r.id === editing);
+  const r = cleanRecruit({ ...old, ...formRecruit(), stars: F.stars.value });
+  if (old) data.recruits[data.recruits.indexOf(old)] = r; else data.recruits.push(r);
+  const ok = save();
+  render();
+  if (e.submitter?.value === "more") openForm(null, { classYear: r.classYear, year: r.year, source: r.source });
+  else $("#recruitDialog").close();
+  if (ok) toast(old ? `Saved ${fullName(r)}` : `Added ${fullName(r)}`);
+});
+
+/* ---------- recruit details ---------- */
+function openDetail(id) {
+  const r = data.recruits.find(x => x.id === id);
+  if (!r) return;
+  const rows = [
+    ["Position", r.pos], ["Archetype", r.arch], ["Overall", r.ovr], ["Development", r.dev], ["Scouting", r.gem],
+    ["National rank", r.natRank && "#" + r.natRank], ["Position rank", r.posRank && `#${r.posRank} ${r.pos}`],
+    ["Hometown", r.state && r.state !== "INTL" ? [r.city, STATES[r.state]].filter(Boolean).join(", ") : home(r)],
+    ["Height", r.ft && `${r.ft}'${r.inch ?? 0}"`], ["Weight", r.weight && `${r.weight} lbs`],
+    ["Recruiting class", r.classYear], ["Year", r.year], ["Came from", r.source],
+  ].filter(x => x[1] != null && x[1] !== "");
+  $("#detail").innerHTML = `<div class="detail-top${r.stars === 5 ? " five" : ""}">${jersey(r, { away: r.stars === 5 })}<button type="button" class="x" data-close aria-label="Close">×</button></div>
+    <div class="dlg-body"><h2 id="detailName">${esc(fullName(r))}</h2>${stars(r.stars)}
+    <dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${r.notes ? `<p class="notes">${esc(r.notes)}</p>` : ""}</div>
+    <div class="dlg-foot"><button type="button" class="btn btn-main" data-edit="${esc(r.id)}">Edit recruit</button><button type="button" class="btn btn-line" data-del="${esc(r.id)}">Delete</button></div>`;
+  $("#detailDialog").showModal();
+}
+function removeRecruit(id) {
+  const i = data.recruits.findIndex(r => r.id === id);
+  if (i < 0) return;
+  const [r] = data.recruits.splice(i, 1);
+  save(); render(); $("#detailDialog").close();
+  toast(`Deleted ${fullName(r)}`, () => { data.recruits.splice(i, 0, r); save(); render(); });
+}
+
+/* ---------- program ---------- */
+const pf = $("#programForm"), P = pf.elements;
+$("#schools").innerHTML = Object.keys(SCHOOLS).map(s => `<option value="${esc(s)}">`).join("");
+const paintProgram = () => {
+  const o = { primary: P.primary.value, secondary: P.secondary.value }, r = { last: P.name.value.slice(0, 14), number: String(P.season.value).slice(-2) };
+  $("#progPreview").innerHTML = jersey(r, o) + jersey(r, { ...o, away: true });
+};
+function openProgram() {
+  P.name.value = data.program.name; P.primary.value = data.program.primary; P.secondary.value = data.program.secondary; P.season.value = data.program.season;
+  paintProgram(); $("#programDialog").showModal();
+}
+P.name.addEventListener("input", () => {
+  const k = Object.keys(SCHOOLS).find(s => s.toLowerCase() === P.name.value.trim().toLowerCase());
+  if (k) [P.primary.value, P.secondary.value] = SCHOOLS[k];
+});
+pf.addEventListener("input", paintProgram);
+pf.addEventListener("submit", e => {
+  e.preventDefault();
+  data.program = { name: P.name.value.trim(), primary: P.primary.value, secondary: P.secondary.value, season: num(P.season.value, 2000, 2100) || data.program.season };
+  const ok = save(); render(); $("#programDialog").close(); if (ok) toast("Saved program");
+});
+
+/* ---------- backup ---------- */
+$("#exportBtn").addEventListener("click", () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  a.download = "recruit-tracker-backup.json"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$("#importBtn").addEventListener("click", () => $("#importFile").click());
+$("#importFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!d || !Array.isArray(d.recruits)) throw 0;
+    const before = data;
+    data = cleanData(d); clearFilters(); save(); render();
+    toast(`Restored ${data.recruits.length} recruits`, () => { data = before; save(); render(); });
+  } catch { toast("That file isn’t a Recruit Tracker backup. Choose the .json file you downloaded."); }
+});
+
+/* ---------- events ---------- */
+let toastTimer;
+function toast(msg, undo) {
+  const t = $("#toast"), b = $("button", t);
+  $("span", t).textContent = msg;
+  b.hidden = !undo; b.onclick = () => { t.hidden = true; undo(); };
+  t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, undo ? 8000 : 3500);
+}
+function clearFilters() { Object.assign(ui, { q: "", cls: "", pos: "", stars: "", state: "" }); $("#q").value = ""; }
+const toggle = (k, v) => { ui[k] = ui[k] === v ? "" : v; render(); };
+document.addEventListener("click", e => {
+  const t = e.target.closest("button, tr[data-open]");
+  if (e.target.matches("dialog") && e.target.id === "detailDialog") return e.target.close();
+  if (!t) return;
+  const d = t.dataset;
+  if ("close" in d) t.closest("dialog").close();
+  else if (d.open) openDetail(d.open);
+  else if (d.edit) { const r = data.recruits.find(x => x.id === d.edit); $("#detailDialog").close(); openForm(r); }
+  else if (d.del) removeRecruit(d.del);
+  else if ("add" in d) openForm();
+  else if ("clear" in d) { clearFilters(); render(); }
+  else if (d.view) { data.view = d.view; save(); renderList(); }
+  else if (d.sort) { ui.dir = ui.sort === d.sort ? -ui.dir : 1; ui.sort = d.sort; renderList(); $(`[data-sort="${d.sort}"]`)?.focus(); }
+  else if (d.fstars) { toggle("stars", d.fstars); $(`[data-fstars="${d.fstars}"]`)?.focus(); }
+  else if (d.fpos) { toggle("pos", d.fpos); $(`[data-fpos="${d.fpos}"]`)?.focus(); }
+  else if (d.fstate) { toggle("state", d.fstate); $(`[data-fstate="${d.fstate}"]`)?.focus(); }
+});
+$("#addBtn").addEventListener("click", () => openForm());
+$("#programBtn").addEventListener("click", openProgram);
+$("#q").addEventListener("input", e => { ui.q = e.target.value; renderList(); });
+$("#fClass").addEventListener("change", e => { ui.cls = e.target.value; render(); });
+$("#fPos").addEventListener("change", e => { ui.pos = e.target.value; render(); });
+$("#fStars").addEventListener("change", e => { ui.stars = e.target.value; render(); });
+$("#sort").addEventListener("change", e => { ui.sort = e.target.value; ui.dir = 1; renderList(); });
+window.addEventListener("storage", e => { if (e.key === KEY) { data = load(); render(); } });
+render();

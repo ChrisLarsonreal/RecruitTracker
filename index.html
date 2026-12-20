@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recruit Tracker</title>
+<meta name="description" content="Track every recruit in your college football dynasty.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <h1 id="programName"></h1>
+      <p id="classLine" class="class-line"></p>
+      <div class="hero-actions">
+        <button class="btn btn-hero" id="addBtn" type="button">Add recruit</button>
+        <button class="btn btn-ghost" id="programBtn" type="button">Edit program</button>
+      </div>
+    </div>
+    <div class="rack" id="rack"></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <dl class="totals" id="totals"></dl>
+
+  <div class="layout">
+    <section class="roster" aria-labelledby="rosterTitle">
+      <div class="roster-head">
+        <h2 id="rosterTitle">Recruits</h2>
+        <div class="view-switch" role="group" aria-label="View">
+          <button type="button" data-view="cards">Jerseys</button>
+          <button type="button" data-view="table">Table</button>
+        </div>
+      </div>
+      <div class="filters" id="filters">
+        <label class="grow"><span class="sr">Search recruits</span><input type="search" id="q" placeholder="Search name, hometown, archetype"></label>
+        <label><span class="sr">Recruiting class</span><select id="fClass"></select></label>
+        <label><span class="sr">Position</span><select id="fPos"></select></label>
+        <label><span class="sr">Star rating</span><select id="fStars">
+          <option value="">Any stars</option><option value="5">5 stars</option><option value="4">4 stars</option><option value="3">3 stars</option><option value="2">2 stars</option><option value="1">1 star</option></select></label>
+        <label><span class="sr">Sort by</span><select id="sort">
+          <option value="stars">Sort: star rating</option><option value="ovr">Sort: overall</option><option value="name">Sort: last name</option><option value="pos">Sort: position</option><option value="natRank">Sort: national rank</option><option value="classYear">Sort: newest class</option><option value="added">Sort: last added</option></select></label>
+      </div>
+      <p class="filter-note" id="filterNote" hidden></p>
+      <div id="list"></div>
+    </section>
+
+    <aside class="side" id="side">
+      <section><h2>Star breakdown</h2><div id="starBars"></div></section>
+      <section><h2>Where they’re from</h2><p class="hint" id="mapHint"></p><div id="map" class="map"></div></section>
+      <section><h2>By position</h2><div id="posBars" class="pos-bars"></div></section>
+    </aside>
+  </div>
+</main>
+
+<footer class="wrap foot">
+  <p>Your recruits are saved in this browser. Download a backup to keep them safe or move them to another device.</p>
+  <div><button class="link" id="exportBtn" type="button">Download backup</button>
+  <button class="link" id="importBtn" type="button">Restore backup</button>
+  <input type="file" id="importFile" accept=".json,application/json" hidden></div>
+</footer>
+
+<dialog id="recruitDialog" class="dlg dlg-wide" aria-labelledby="formTitle">
+  <form id="recruitForm" novalidate>
+    <div class="dlg-head"><h2 id="formTitle">Add recruit</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+    <div class="dlg-body form-split">
+      <div class="preview" id="preview" aria-hidden="true"></div>
+      <div>
+        <fieldset><legend>Player</legend><div class="fields">
+          <label class="f3">First name<input name="first" autocomplete="off" maxlength="30"></label>
+          <label class="f3">Last name<input name="last" autocomplete="off" maxlength="30" required><span class="err" id="lastErr" hidden>Enter a last name.</span></label>
+          <label class="f2">Jersey number<input name="number" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+          <label class="f2">Position<select name="pos"></select></label>
+          <label class="f2">Archetype<select name="arch"></select></label>
+          <label class="f6" id="archOtherWrap" hidden>Archetype name<input name="archOther" maxlength="40" autocomplete="off"></label>
+        </div></fieldset>
+        <fieldset><legend>Rating</legend><div class="fields">
+          <div class="f6 star-field" role="radiogroup" aria-label="Star rating" id="starInput"></div>
+          <label class="f2">Overall<input name="ovr" type="number" min="0" max="99"></label>
+          <label class="f2">National rank<input name="natRank" type="number" min="1"></label>
+          <label class="f2">Position rank<input name="posRank" type="number" min="1"></label>
+          <label class="f3">Development trait<select name="dev"><option value="">Not known yet</option><option>Normal</option><option>Impact</option><option>Star</option><option>Elite</option></select></label>
+          <label class="f3">Gem or bust<select name="gem"><option value="">Neither</option><option>Gem</option><option>Bust</option></select></label>
+        </div></fieldset>
+        <fieldset><legend>Background</legend><div class="fields">
+          <label class="f3">Hometown<input name="city" autocomplete="off" maxlength="40"></label>
+          <label class="f3">State<select name="state"></select></label>
+          <label class="f2">Recruiting class<input name="classYear" type="number" min="2000" max="2100"></label>
+          <label class="f2">Year in school<select name="year"></select></label>
+          <label class="f2">Came from<select name="source"><option>High school</option><option>Transfer portal</option><option>Junior college</option></select></label>
+          <label class="f2">Height, feet<input name="ft" type="number" min="4" max="7"></label>
+          <label class="f2">Height, inches<input name="inch" type="number" min="0" max="11"></label>
+          <label class="f2">Weight, lbs<input name="weight" type="number" min="100" max="450"></label>
+          <label class="f6">Notes<textarea name="notes" rows="3" maxlength="600"></textarea></label>
+        </div></fieldset>
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <button type="submit" class="btn btn-main" id="saveBtn">Add recruit</button>
+      <button type="submit" class="btn btn-line" id="saveMore" value="more">Add and start another</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="detailDialog" class="dlg" aria-labelledby="detailName"><div id="detail"></div></dialog>
+
+<dialog id="programDialog" class="dlg" aria-labelledby="progTitle">
+  <form id="programForm" novalidate>
+    <div class="dlg-head"><h2 id="progTitle">Edit program</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+    <div class="dlg-body">
+      <div class="fields">
+        <label class="f6">School<input name="name" list="schools" maxlength="32" autocomplete="off" placeholder="Pick a school or type your own"><datalist id="schools"></datalist></label>
+        <label class="f3">Jersey color<input name="primary" type="color"></label>
+        <label class="f3">Trim color<input name="secondary" type="color"></label>
+        <label class="f3">Current recruiting class<input name="season" type="number" min="2000" max="2100"></label>
+      </div>
+      <p class="hint">Choosing a school from the list fills in its colors. You can still change them.</p>
+      <div class="prog-preview" id="progPreview" aria-hidden="true"></div>
+    </div>
+    <div class="dlg-foot"><button type="submit" class="btn btn-main">Save program</button></div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" hidden><span></span><button type="button" hidden>Undo</button></div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
