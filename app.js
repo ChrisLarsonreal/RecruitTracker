@@ -78,6 +78,7 @@ const cleanGame = g => ({
 });
 const cleanStaff = s => ({
   id: typeof s.id === "string" && /^[\w-]{1,60}$/.test(s.id) ? s.id : newId(), role: ROLES[s.role] ? s.role : "HC", name: str(s.name, 50), from: num(s.from, 2000, 2100) || FIRST_SEASON, to: num(s.to, 2000, 2100),
+  jobs: (Array.isArray(s.jobs) ? s.jobs : []).filter(j => j && j.role in JOBS).map(j => ({ role: j.role, team: JOBS[j.role] ? str(j.team, 40) : "", from: num(j.from, 2000, 2150) || FIRST_SEASON })).sort((a, b) => a.from - b.from),
   awards: (Array.isArray(s.awards) ? s.awards : []).filter(a => a && str(a.name, 50)).map(a => ({ name: str(a.name, 50), season: num(a.season, 2000, 2100) })),
 });
 // Dynasties from before the calendar existed pick up where their last game left off.

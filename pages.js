@@ -17,6 +17,7 @@ function page() {
   if (h[0] === "newyear" && (data.recruits.length || data.staff.length)) return { name: "newyear" };
   if (h[0] === "signing") return { name: "signing" };
   if (h[0] === "needs") return { name: "needs" };
+  if (h[0] === "coaches") return { name: "coaches" };
   if (h[0] === "staff") return { name: "staff" };
   if (h[0] === "trophies") return { name: "trophies" };
   if (h[0] === "compare") return { name: "compare", a: find(h[1]), b: find(h[2]) };
@@ -44,7 +45,7 @@ addEventListener("popstate", moved);
 function renderNav() {
   const n = page().name, link = (h, l, on) => `<a href="#${h}" ${on ? 'aria-current="page"' : ""}>${l}</a>`;
   // Four sections, each with its own pages on a second row.
-  const sections = [["Team", [["team", "Recruits", ["home", "player"]], ["roster", "Update roster", ["roster"]], ["staff", "Staff", ["staff"]], ["compare", "Compare", ["compare"]]]], ["Recruiting", [["needs", "Roster needs", ["needs"]], ["signing", "Add a class", ["signing"]], ["classes", "Report card", ["classes"]]]], ["Season", [["season/" + data.clock.season, "Games", ["season", "game", "newyear"]], ["opponents", "Opponents", ["opponents"]]]], ["History", [["trophies", "Trophy case", ["trophies"]], ["records", "Records", ["records"]]]]];
+  const sections = [["Team", [["team", "Recruits", ["home", "player"]], ["roster", "Update roster", ["roster"]], ["staff", "Staff", ["staff"]], ["compare", "Compare", ["compare"]]]], ["Recruiting", [["needs", "Roster needs", ["needs"]], ["signing", "Add a class", ["signing"]], ["classes", "Report card", ["classes"]]]], ["Season", [["season/" + data.clock.season, "Games", ["season", "game", "newyear"]], ["opponents", "Opponents", ["opponents"]]]], ["History", [["trophies", "Trophy case", ["trophies"]], ["records", "Records", ["records"]], ["coaches", "Past coaches", ["coaches"]]]]];
   const cur = sections.find(s => s[1].some(p => p[2].includes(n)));
   $("#nav").innerHTML = `${link("", "Dynasties").replace("<a ", '<a class="sw" ')}<div class="nav-main">${sections.map(s => link(s[1][0][0], s[0], s === cur)).join("")}</div>${link("game/new", "Log a game", n === "game").replace("<a ", '<a class="log" ')}`;
   $("#subnav").innerHTML = cur ? cur[1].filter(p => p[0] !== "roster" || data.recruits.length).map(p => link(p[0], p[1], p[2].includes(n))).join("") : "";
@@ -52,7 +53,7 @@ function renderNav() {
 const subHero = (title, text, actions = "") => `<header class="hero sub"><div class="wrap hero-copy"><h1 tabindex="-1">${title}</h1>${text ? `<p class="class-line">${text}</p>` : ""}${actions ? `<div class="hero-actions">${actions}</div>` : ""}</div></header>`;
 function renderPage(p) {
   const el = $("#pageView");
-  el.innerHTML = { start: startPage, staff: staffPage, newyear: newYearPage, signing: signingPage, needs: needsPage, trophies: trophyPage, classes: classesPage, opponents: opponentsPage, season: seasonPage, records: recordsPage, compare: comparePage, game: gamePage, roster: rosterPage }[p.name](p);
+  el.innerHTML = { start: startPage, staff: staffPage, coaches: coachesPage, newyear: newYearPage, signing: signingPage, needs: needsPage, trophies: trophyPage, classes: classesPage, opponents: opponentsPage, season: seasonPage, records: recordsPage, compare: comparePage, game: gamePage, roster: rosterPage }[p.name](p);
   document.title = p.name === "start" ? "Recruit Tracker" : `${$("h1", el).textContent} | ${data.program.name || "Recruit Tracker"}`;
 }
 
@@ -67,7 +68,7 @@ function seasonPage({ season: y }) {
   const cls = data.recruits.filter(r => r.classYear === y), drafted = data.recruits.filter(r => r.status === "drafted" && r.leftYear === y).sort((a, b) => (a.draft.round ?? 9) - (b.draft.round ?? 9) || (a.draft.pick ?? 999) - (b.draft.pick ?? 999));
   const people = (title, rows) => rows.length ? `<section><h2>${title}</h2><ul class="highs">${rows.join("")}</ul></section>` : "";
   const li = (r, b, small) => `<li><a class="link" href="${playerLink(r)}">${esc(fullName(r))}</a><b>${b}</b>${small ? `<small>${small}</small>` : ""}</li>`;
-  const side = people("Awards", [...staffAwards(y).map(a => `<li><a class="link" href="#staff">${esc(a.s.name)}</a><b></b><small>${esc(a.name)}</small></li>`), ...awards.map(([n, r]) => li(r, "", esc(n)))]) + people("Most improved", improved.map(([r, n]) => li(r, plus(n), `${esc(r.pos)}, now ${r.seasons[y].ovr} overall`))) + people("Drafted", drafted.map(r => li(r, "", esc(statusText(r).replace(/^Drafted \d+,? ?/, "") || r.pos)))) + people(`${y} class`, [...cls].sort(SORTS.stars).slice(0, 8).map(r => li(r, stars(r.stars), esc([r.pos, r.arch].filter(Boolean).join(" ")))));
+  const side = people("Awards", [...staffAwards(y).map(a => `<li><a class="link" href="#${a.s.to ? "coaches" : "staff"}">${esc(a.s.name)}</a><b></b><small>${esc(a.name)}</small></li>`), ...awards.map(([n, r]) => li(r, "", esc(n)))]) + people("Most improved", improved.map(([r, n]) => li(r, plus(n), `${esc(r.pos)}, now ${r.seasons[y].ovr} overall`))) + people("Drafted", drafted.map(r => li(r, "", esc(statusText(r).replace(/^Drafted \d+,? ?/, "") || r.pos)))) + people(`${y} class`, [...cls].sort(SORTS.stars).slice(0, 8).map(r => li(r, stars(r.stars), esc([r.pos, r.arch].filter(Boolean).join(" ")))));
   return subHero(`${y} season`, w + l ? `${esc(data.program.name || "Your team")} ${y === data.clock.season && data.clock.stage !== "off" ? "is" : "went"} ${w}–${l}${games.some(g => g.type === GAME_TYPES[4] && g.us != null && g.us > g.them) ? y === data.clock.season && data.clock.stage !== "off" ? " and just won the national championship" : " and won the national championship" : ""}.` : "No results logged yet.", `<a class="btn btn-hero" href="#game/new/${y}">Log a game</a>${data.recruits.length ? `<a class="btn btn-ghost" href="#roster">Update roster</a>` : ""}`) +
     `<main class="wrap">
     ${y === data.clock.season ? weekPanel() : ""}
