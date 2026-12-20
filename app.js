@@ -11,6 +11,7 @@ const defaults = () => ({
   version: 1,
   program: { name: "", primary: "#0f4d3a", secondary: "#f2b705", season: new Date().getFullYear() + 1 },
   recruits: [],
+  games: [], // shared by every recruit who played in them
   view: "cards",
 });
 const hex = (v, d) => /^#[0-9a-f]{6}$/i.test(v) ? v : d;
@@ -34,15 +35,45 @@ function cleanRecruit(r) {
     source: str(r.source, 20) || "High school",
     ft: num(r.ft, 4, 7), inch: num(r.inch, 0, 11), weight: num(r.weight, 100, 450),
     notes: str(r.notes, 600),
-    games: Array.isArray(r.games) ? r.games : [], // per-game stats will go here
+    games: (Array.isArray(r.games) ? r.games : []).filter(l => l && typeof l === "object").map(l => ({ game: str(l.game, 60), stats: cleanStats(l.stats) })),
+    seasons: cleanSeasons(r.seasons),
   };
 }
+function cleanStats(o) {
+  const out = {};
+  for (const k in STATS) {
+    const v = o?.[k];
+    if (v === "" || v == null || !Number.isFinite(Number(v))) continue;
+    const n = statIs(k, "half") ? Math.round(v * 2) / 2 : Math.round(v);
+    out[k] = Math.min(99999, Math.max(statIs(k, "neg") ? -999 : 0, n));
+  }
+  return out;
+}
+function cleanSeasons(o) {
+  const out = {};
+  for (const y in o && typeof o === "object" ? o : {}) {
+    if (!/^(20\d\d|2100)$/.test(y) || !o[y]) continue;
+    out[y] = { year: YEARS.includes(o[y].year) ? o[y].year : "" };
+    if (o[y].totals) { out[y].totals = cleanStats(o[y].totals); out[y].gp = num(o[y].gp, 0, 20) || 0; }
+  }
+  return out;
+}
+const cleanGame = g => ({
+  id: str(g.id, 60) || newId(), season: num(g.season, 2000, 2100) || new Date().getFullYear(), week: num(g.week, 0, 30),
+  type: GAME_TYPES.includes(g.type) ? g.type : GAME_TYPES[0], opp: str(g.opp, 32) || "Opponent",
+  site: ["home", "away", "neutral"].includes(g.site) ? g.site : "home", us: num(g.us, 0, 200), them: num(g.them, 0, 200),
+});
 function cleanData(d) {
   const base = defaults(), p = d.program || {}, seen = new Set();
+  const recruits = d.recruits.filter(r => r && typeof r === "object").map(cleanRecruit).map(r => { if (seen.has(r.id)) r.id = newId(); seen.add(r.id); return r; });
+  const played = new Set(recruits.flatMap(r => r.games.map(l => l.game)));
+  const games = (Array.isArray(d.games) ? d.games : []).filter(g => g && typeof g === "object").map(cleanGame).filter(g => played.delete(g.id));
+  const known = new Set(games.map(g => g.id));
+  for (const r of recruits) { const once = new Set(); r.games = r.games.filter(l => known.has(l.game) && !once.has(l.game) && once.add(l.game)); }
   return {
     version: 1,
     program: { name: str(p.name, 32), primary: hex(p.primary, base.program.primary), secondary: hex(p.secondary, base.program.secondary), season: num(p.season, 2000, 2100) || base.program.season },
-    recruits: d.recruits.filter(r => r && typeof r === "object").map(cleanRecruit).map(r => { if (seen.has(r.id)) r.id = newId(); seen.add(r.id); return r; }),
+    recruits, games,
     view: d.view === "table" ? "table" : "cards",
   };
 }
@@ -55,11 +86,12 @@ function load() {
   return defaults();
 }
 function save() {
+  $("#toast").hidden = true; // an old Undo must not roll back newer changes
   try { localStorage.setItem(KEY, JSON.stringify(data)); return true; }
   catch (e) { toast("This browser blocked saving. Download a backup before you close the page."); return false; }
 }
 let data = load();
-const ui = { q: "", cls: "", pos: "", stars: "", state: "", sort: "stars", dir: 1 };
+const ui = { q: "", cls: "", pos: "", stars: "", state: "", sort: "stars", dir: 1, lead: "" };
 
 /* ---------- colors ---------- */
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -129,6 +161,10 @@ function visible() {
 const avg = (list, k) => { const v = list.map(r => r[k]).filter(Boolean); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 function render() {
   applyTheme();
+  if (route()) return renderPlayer();
+  renderHome();
+}
+function renderHome() {
   const years = [...new Set(data.recruits.map(r => r.classYear).filter(Boolean))].sort((a, b) => b - a);
   if (ui.cls && !years.includes(+ui.cls)) ui.cls = "";
   $("#fClass").innerHTML = `<option value="">All classes</option>` + years.map(y => `<option value="${y}">${y} class</option>`).join("");
@@ -160,6 +196,7 @@ function render() {
 
   $("#side").hidden = $("#filters").hidden = $(".roster-head").hidden = !any;
   document.body.classList.toggle("is-empty", !any);
+  renderLeaders(all);
   renderSide(all);
   renderList();
 }
@@ -205,6 +242,7 @@ function renderList() {
       <span class="locker">${jersey(r, { away: r.stars === 5 })}${r.ovr != null ? `<span class="ovr"><b>${r.ovr}</b> overall</span>` : ""}</span>
       <span class="info"><span class="nm">${esc(fullName(r))}</span>${stars(r.stars)}
       <span class="ln"><b>${esc(r.pos)}</b> ${esc(r.arch)}</span>
+      ${statLine(r)}
       <span class="ln soft">${esc(home(r) || "Hometown not set")}</span>
       <span class="ln soft">${esc([r.year, r.classYear ? r.classYear + " class" : ""].filter(Boolean).join(", "))}</span>
       ${r.dev && r.dev !== "Normal" || r.gem ? `<span class="tags">${r.dev && r.dev !== "Normal" ? `<span class="tag dev-${esc(r.dev.toLowerCase())}">${esc(r.dev)} development</span>` : ""}${r.gem ? `<span class="tag">${esc(r.gem)}</span>` : ""}</span>` : ""}</span>
@@ -285,30 +323,40 @@ form.addEventListener("submit", e => {
   if (ok) toast(old ? `Saved ${fullName(r)}` : `Added ${fullName(r)}`);
 });
 
-/* ---------- recruit details ---------- */
-function openDetail(id) {
-  const r = data.recruits.find(x => x.id === id);
-  if (!r) return;
-  const rows = [
-    ["Position", r.pos], ["Archetype", r.arch], ["Overall", r.ovr], ["Development", r.dev], ["Scouting", r.gem],
-    ["National rank", r.natRank && "#" + r.natRank], ["Position rank", r.posRank && `#${r.posRank} ${r.pos}`],
-    ["Hometown", r.state && r.state !== "INTL" ? [r.city, STATES[r.state]].filter(Boolean).join(", ") : home(r)],
-    ["Height", r.ft && `${r.ft}'${r.inch ?? 0}"`], ["Weight", r.weight && `${r.weight} lbs`],
-    ["Recruiting class", r.classYear], ["Year", r.year], ["Came from", r.source],
-  ].filter(x => x[1] != null && x[1] !== "");
-  $("#detail").innerHTML = `<div class="detail-top${r.stars === 5 ? " five" : ""}">${jersey(r, { away: r.stars === 5 })}<button type="button" class="x" data-close aria-label="Close">×</button></div>
-    <div class="dlg-body"><h2 id="detailName">${esc(fullName(r))}</h2>${stars(r.stars)}
-    <dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${r.notes ? `<p class="notes">${esc(r.notes)}</p>` : ""}</div>
-    <div class="dlg-foot"><button type="button" class="btn btn-main" data-edit="${esc(r.id)}">Edit recruit</button><button type="button" class="btn btn-line" data-del="${esc(r.id)}">Delete</button></div>`;
-  $("#detailDialog").showModal();
+/* ---------- stats on the home page ---------- */
+function statLine(r) {
+  const c = careerStats(r);
+  if (!c.gp && !Object.keys(c.stats).length) return "";
+  const parts = headlines(r.pos).slice(0, 2).map(([label, f]) => [f(c.stats, c.gp), label.replace(/^[A-Z]/, x => x.toLowerCase())]).filter(x => x[0] !== "–")
+    .map(([v, label]) => `<b>${v}</b> ${v === "1" ? label.replace(/(yard|TD|tackle|sack|pancake|goal|punt)s/, "$1") : label}`);
+  return `<span class="ln statline">${parts.join(", ")}</span>`;
+}
+function recordText(season) {
+  const ids = new Set(data.recruits.flatMap(r => r.games.map(l => l.game)));
+  const g = data.games.filter(x => ids.has(x.id) && (!season || x.season === season) && x.us != null && x.them != null && x.us !== x.them);
+  return g.length ? `${g.filter(x => x.us > x.them).length}–${g.filter(x => x.us < x.them).length} in the games you’ve logged` : "";
+}
+function renderLeaders(all) {
+  const years = [...new Set(all.flatMap(seasonsOf))].sort((a, b) => b - a), el = $("#leaders");
+  el.hidden = !years.length;
+  if (!years.length) return;
+  if (ui.lead && !years.includes(+ui.lead)) ui.lead = "";
+  const y = +ui.lead || null;
+  const rows = all.map(r => ({ r, s: y ? (seasonsOf(r).includes(y) ? seasonStats(r, y).stats : {}) : careerStats(r).stats }));
+  const boards = LEADERS.map(([label, f]) => [label, rows.map(x => [x.r, f(x.s) || 0]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3)]).filter(b => b[1].length);
+  $("#leadSeason").innerHTML = `<option value="">Career</option>` + years.map(v => `<option value="${v}">${v} season</option>`).join("");
+  $("#leadSeason").value = ui.lead;
+  $("#record").textContent = recordText(y);
+  $("#boards").innerHTML = boards.map(([label, top]) => `<div class="board"><h3>${label}</h3><ol>${top.map(([r, n]) => `<li><button type="button" class="link" data-open="${esc(r.id)}">${esc(fullName(r))}</button><b>${whole(n)}</b></li>`).join("")}</ol></div>`).join("") || `<p class="hint">Nothing to rank yet for this season.</p>`;
 }
 function removeRecruit(id) {
-  const i = data.recruits.findIndex(r => r.id === id);
-  if (i < 0) return;
-  const [r] = data.recruits.splice(i, 1);
-  save(); render(); $("#detailDialog").close();
-  toast(`Deleted ${fullName(r)}`, () => { data.recruits.splice(i, 0, r); save(); render(); });
+  const r = data.recruits.find(x => x.id === id), before = JSON.stringify(data);
+  if (!r) return;
+  data.recruits = data.recruits.filter(x => x !== r);
+  save(); go("");
+  toast(`Deleted ${fullName(r)}`, () => undoTo(before));
 }
+const undoTo = json => { data = cleanData(JSON.parse(json)); save(); render(); };
 
 /* ---------- program ---------- */
 const pf = $("#programForm"), P = pf.elements;
@@ -365,12 +413,11 @@ function clearFilters() { Object.assign(ui, { q: "", cls: "", pos: "", stars: ""
 const toggle = (k, v) => { ui[k] = ui[k] === v ? "" : v; render(); };
 document.addEventListener("click", e => {
   const t = e.target.closest("button, tr[data-open]");
-  if (e.target.matches("dialog") && e.target.id === "detailDialog") return e.target.close();
   if (!t) return;
   const d = t.dataset;
   if ("close" in d) t.closest("dialog").close();
-  else if (d.open) openDetail(d.open);
-  else if (d.edit) { const r = data.recruits.find(x => x.id === d.edit); $("#detailDialog").close(); openForm(r); }
+  else if (d.open) go(d.open);
+  else if (d.edit) { const r = data.recruits.find(x => x.id === d.edit); openForm(r); }
   else if (d.del) removeRecruit(d.del);
   else if ("add" in d) openForm();
   else if ("clear" in d) { clearFilters(); render(); }
@@ -386,6 +433,6 @@ $("#q").addEventListener("input", e => { ui.q = e.target.value; renderList(); })
 $("#fClass").addEventListener("change", e => { ui.cls = e.target.value; render(); });
 $("#fPos").addEventListener("change", e => { ui.pos = e.target.value; render(); });
 $("#fStars").addEventListener("change", e => { ui.stars = e.target.value; render(); });
+$("#leadSeason").addEventListener("change", e => { ui.lead = e.target.value; renderLeaders(scoped()); });
 $("#sort").addEventListener("change", e => { ui.sort = e.target.value; ui.dir = 1; renderList(); });
 window.addEventListener("storage", e => { if (e.key === KEY) { data = load(); render(); } });
-render();
