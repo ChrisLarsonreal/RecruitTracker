@@ -190,5 +190,7 @@ const STAGES = [
 const DEPTH = { Quarterbacks: 3, Halfbacks: 4, Fullbacks: 1, Receivers: 7, "Tight ends": 4, "Offensive line": 12, "Defensive line": 11, Linebackers: 8, Secondary: 12, Kickers: 1, Punters: 1, Athletes: 0 };
 const ROLES = { HC: "Head coach", OC: "Offensive coordinator", DC: "Defensive coordinator" };
 // Jobs a coach can take after leaving you. The ones marked false need no team.
+const SOURCES = ["High school", "Transfer portal", "Junior college", "Already on the team"];
+const HERE = SOURCES[3]; // players who were there before you. They have no recruiting class.
 const JOBS = { "Head coach": true, "Offensive coordinator": true, "Defensive coordinator": true, "Position coach": true, "Out of coaching": false, Retired: false };
 const COACH_AWARDS = ["National coach of the year", "Conference coach of the year", "Paul “Bear” Bryant Award", "Eddie Robinson Award", "Bobby Dodd Trophy", "Broyles Award", "Coordinator of the year", "National champion", "Conference champion"];

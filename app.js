@@ -39,7 +39,7 @@ function cleanRecruit(r) {
     ovr: num(r.ovr, 0, 99), natRank: num(r.natRank, 1, 99999), posRank: num(r.posRank, 1, 99999),
     dev: str(r.dev, 12), gem: str(r.gem, 8),
     city: str(r.city, 40), state: STATES[r.state] || r.state === "INTL" ? r.state : "",
-    classYear: num(r.classYear, 2000, 2100), year: YEARS.includes(r.year) ? r.year : "Freshman",
+    classYear: r.source === HERE ? null : num(r.classYear, 2000, 2100), year: YEARS.includes(r.year) ? r.year : "Freshman",
     source: str(r.source, 20) || "High school",
     ft: num(r.ft, 4, 7), inch: num(r.inch, 0, 11), weight: num(r.weight, 100, 450),
     notes: str(r.notes, 600),
@@ -247,7 +247,7 @@ function renderHome() {
   const five = all.filter(r => r.stars === 5).length;
   const signed = `${all.length} ${ui.tab === "team" ? "current " : "former "}${all.length === 1 ? "recruit" : "recruits"}`, classes = new Set(all.map(r => r.classYear).filter(Boolean)).size;
   $("#classLine").textContent = !any ? `The ${data.program.season} class starts with your first recruit.`
-    : `${ui.cls ? `The ${ui.cls} class has ${signed}` : `${signed}${classes ? ` across ${classes} ${classes > 1 ? "classes" : "class"}` : ""}`}${five ? `, including ${five} five-star${five > 1 ? "s" : ""}` : ""}.`;
+    : `${ui.cls ? `The ${ui.cls} class has ${signed}` : `${signed}${classes ? ` across ${classes} ${classes > 1 ? "classes" : "class"}` : ""}`}${five ? `, including ${five} five-star${five > 1 ? "s" : ""}` : ""}.${ui.tab === "team" && all.some(r => !arrived(r)) ? ` ${all.filter(r => !arrived(r)).length === all.length ? (all.length === 1 ? "They arrive" : "They all arrive") : all.filter(r => !arrived(r)).length + " of them arrive"} in ${Math.min(...all.filter(r => !arrived(r)).map(r => r.classYear))}.` : ""}`;
 
   const top = [...all].sort((a, b) => SORTS.stars(a, b) || SORTS.name(a, b)).slice(0, 3);
   $("#rack").innerHTML = `<div class="rod"></div>` + (top.length
@@ -324,7 +324,7 @@ function renderList() {
   note.innerHTML = `Showing ${list.length} of ${data.recruits.filter(r => onTeam(r) === (ui.tab === "team")).length}${ui.state ? ` from ${esc(STATES[ui.state])}` : ""} <button type="button" class="link" data-clear>Clear filters</button>`;
 
   if (!data.recruits.length) {
-    el.innerHTML = `<div class="empty"><h2>No recruits yet</h2><p>Add a player with their star rating, position, archetype, hometown and class. Your class averages and recruiting map build themselves from there.</p><button type="button" class="btn btn-main" data-add>Add your first recruit</button></div>`;
+    el.innerHTML = `<div class="empty"><h2>No recruits yet</h2><p>Your first class joins the team in ${data.clock.season + 1}, so add recruits as they commit. Want stats this season too? Add the players who were already on the team, like your starting QB.</p><div class="sec-tools"><a class="btn btn-main" href="#signing">Add recruits</a><a class="btn btn-line" href="#signing/here">Add players already on the team</a></div></div>`;
   } else if (!list.length) {
     const other = visible(inClass().filter(r => onTeam(r) !== (ui.tab === "team"))).length, otherTab = ui.tab === "team" ? "alumni" : "team", otherName = ui.tab === "team" ? "alumni" : "the current team";
     el.innerHTML = filtered ? `<div class="empty"><h2>No recruits match</h2><p>${other ? `${other} ${other === 1 ? "match" : "matches"} in ${otherName}.` : "Try a different search or clear the filters."}</p><div class="sec-tools">${other ? `<button type="button" class="btn btn-main" data-tab="${otherTab}">Show ${other === 1 ? "it" : "them"}</button>` : ""}<button type="button" class="btn btn-line" data-clear>Clear filters</button></div></div>`
@@ -339,7 +339,7 @@ function renderList() {
       <span class="ln"><b>${esc(r.pos)}</b> ${esc(r.arch)}</span>
       ${statLine(r)}
       <span class="ln soft">${esc(home(r) || "Hometown not set")}</span>
-      <span class="ln soft">${!onTeam(r) ? esc(statusText(r)) : esc([r.year, r.classYear ? r.classYear + " class" : ""].filter(Boolean).join(", "))}</span>
+      <span class="ln soft">${!onTeam(r) ? esc(statusText(r)) : esc([r.year, !arrived(r) ? `arrives in ${r.classYear}` : r.classYear ? r.classYear + " class" : ""].filter(Boolean).join(", "))}</span>
       ${cardTags(r)}</span>
     </button></li>`).join("")}</ul>`;
   } else {
@@ -407,7 +407,7 @@ let editing = null;
 const opts = (list, first) => (first != null ? `<option value="">${first}</option>` : "") + list.map(v => `<option>${esc(v)}</option>`).join("");
 const posOptions = POSITION_GROUPS.map(([g, p]) => `<optgroup label="${g}">${opts(p)}</optgroup>`).join("");
 F.pos.innerHTML = posOptions;
-F.year.innerHTML = opts(YEARS);
+F.year.innerHTML = opts(YEARS); F.source.innerHTML = opts(SOURCES);
 F.state.innerHTML = `<option value="">Choose a state</option>` + Object.entries(STATES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("") + `<option value="INTL">Outside the US</option>`;
 $("#fPos").innerHTML = `<option value="">All positions</option>` + POSITION_GROUPS.map(([g, p]) => p.length > 1 ? `<optgroup label="${g}"><option value="g:${g}">All ${g.toLowerCase()}</option>${opts(p)}</optgroup>` : `<option value="g:${g}">${g}</option>`).join("");
 $("#starInput").innerHTML = [1, 2, 3, 4, 5].map(n => `<label><input type="radio" name="stars" value="${n}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="${starPath}"/></svg><span class="sr">${n} star${n > 1 ? "s" : ""}</span></label>`).join("") + `<span id="starText"></span>`;
@@ -426,6 +426,7 @@ const formRecruit = () => {
   return o;
 };
 function paintForm() {
+  F.classYear.disabled = F.source.value === HERE;
   const n = +(F.stars.value || 0);
   $$("#starInput label").forEach((l, i) => l.classList.toggle("on", i < n));
   $("#starText").textContent = n ? `${n} star${n > 1 ? "s" : ""}` : "Not rated";

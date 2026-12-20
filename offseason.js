@@ -4,19 +4,20 @@ const CLASS_COLS = ["first", "last", "pos", "arch", "stars", "ovr", "dev", "city
 let signing = null; // { year, rows }
 const blankRows = n => Array.from({ length: n }, () => ({}));
 const signDraft = () => KEY + ".class";
-function signingPage() {
+function signingPage({ here } = {}) {
   if (!signing || signing.key !== KEY) {
     signing = null;
     try { const d = JSON.parse(localStorage.getItem(signDraft())); if (d && Array.isArray(d.rows)) signing = { year: num(d.year, 2000, 2100) || data.program.season, rows: d.rows.filter(r => r && typeof r === "object") }; } catch { /* no draft */ }
     signing ||= { year: data.program.season, rows: [] };
     signing.key = KEY; while (signing.rows.length < 10) signing.rows.push({});
   }
+  if (here && !filledRows().length) signing.rows = blankRows(10).map(() => ({ source: HERE, year: "Junior" }));
   const sel = (n, i, options, v, label) => `<select name="${n}" aria-label="${label}, row ${i + 1}">${options.map(([k, l]) => `<option value="${esc(k)}" ${String(v ?? "") === String(k) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
   const txt = (n, i, v, label, extra = "") => `<input name="${n}" value="${esc(v ?? "")}" aria-label="${label}, row ${i + 1}" autocomplete="off" ${extra}>`;
   const states = [["", "State"], ...Object.entries(STATES), ["INTL", "Outside the US"]];
-  const row = (r, i) => `<tr data-i="${i}"><td>${txt("first", i, r.first, "First name", 'maxlength="30" class="w-name"')}</td><td>${txt("last", i, r.last, "Last name", 'maxlength="30" class="w-name"')}</td><td><select name="pos" aria-label="Position, row ${i + 1}"><option value="">Pos</option>${posOptions.replace(`<option>${r.pos}</option>`, `<option selected>${r.pos}</option>`)}</select></td><td>${archSelect(r, i)}</td><td>${sel("stars", i, [["", "–"], ...[5, 4, 3, 2, 1].map(n => [n, n + (n > 1 ? " stars" : " star")])], r.stars, "Stars")}</td><td>${txt("ovr", i, r.ovr, "Overall", 'type="number" min="0" max="99"')}</td><td>${sel("dev", i, [["", "Unknown"], ...["Normal", "Impact", "Star", "Elite"].map(v => [v, v])], r.dev, "Development")}</td><td>${txt("city", i, r.city, "Hometown", 'maxlength="40" class="w-name"')}</td><td>${sel("state", i, states, r.state, "State")}</td><td>${sel("year", i, YEARS.map(v => [v, v]), r.year || "Freshman", "Year")}</td><td>${sel("source", i, ["High school", "Transfer portal", "Junior college"].map(v => [v, v]), r.source || "High school", "Came from")}</td></tr>`;
-  return subHero("Add a class", "One row per player. Only the last name and position are required, and you can fill in the rest later.") + `<main class="wrap page"><form id="classForm" novalidate>
-    <div class="sec-tools season-pick"><label>Recruiting class<input name="classYear" type="number" min="2000" max="2100" value="${signing.year}"></label></div>
+  const row = (r, i) => `<tr data-i="${i}"><td>${txt("first", i, r.first, "First name", 'maxlength="30" class="w-name"')}</td><td>${txt("last", i, r.last, "Last name", 'maxlength="30" class="w-name"')}</td><td><select name="pos" aria-label="Position, row ${i + 1}"><option value="">Pos</option>${posOptions.replace(`<option>${r.pos}</option>`, `<option selected>${r.pos}</option>`)}</select></td><td>${archSelect(r, i)}</td><td>${sel("stars", i, [["", "–"], ...[5, 4, 3, 2, 1].map(n => [n, n + (n > 1 ? " stars" : " star")])], r.stars, "Stars")}</td><td>${txt("ovr", i, r.ovr, "Overall", 'type="number" min="0" max="99"')}</td><td>${sel("dev", i, [["", "Unknown"], ...["Normal", "Impact", "Star", "Elite"].map(v => [v, v])], r.dev, "Development")}</td><td>${txt("city", i, r.city, "Hometown", 'maxlength="40" class="w-name"')}</td><td>${sel("state", i, states, r.state, "State")}</td><td>${sel("year", i, YEARS.map(v => [v, v]), r.year || "Freshman", "Year")}</td><td>${sel("source", i, SOURCES.map(v => [v, v]), r.source || "High school", "Came from")}</td></tr>`;
+  return subHero(here ? "Add your roster" : "Add a class", here ? "Add anyone from your starting roster you want to follow. Only the last name and position are required." : "One row per player. Only the last name and position are required, and you can fill in the rest later.") + `<main class="wrap page"><form id="classForm" novalidate>
+    <div class="sec-tools season-pick"><label>Recruiting class<input name="classYear" type="number" min="2000" max="2100" value="${signing.year}"></label><span class="hint">Players marked “Already on the team” don’t count toward a class.</span></div>
     <div class="table-wrap entry sign" tabindex="0" role="region" aria-label="New recruits"><table><thead><tr>${["First name", "Last name", "Position", "Archetype", "Stars", "Overall", "Development", "Hometown", "State", "Year", "Came from"].map(h => `<th scope="col" class="plain">${h}</th>`).join("")}</tr></thead><tbody>${signing.rows.map(row).join("")}</tbody></table></div>
     <p class="form-err" id="classErr" role="alert" hidden></p><div class="save-bar"><button type="submit" class="btn btn-main" id="classSave">${classLabel()}</button><button type="button" class="btn btn-line" data-morerows>Add 5 rows</button><button type="button" class="link push" data-clearclass>Clear all</button></div></form></main>`;
 }
@@ -33,7 +34,7 @@ $("#pageView").addEventListener("input", e => {
 });
 $("#pageView").addEventListener("click", e => {
   const d = e.target.dataset;
-  if ("morerows" in d) { const n = signing.rows.length; signing.rows.push(...blankRows(5)); keepClass(); repaint(); $(`tr[data-i="${n}"] input`).focus(); }
+  if ("morerows" in d) { const n = signing.rows.length; signing.rows.push(...blankRows(5).map(() => signing.rows.at(-1)?.source === HERE ? { source: HERE, year: "Junior" } : {})); keepClass(); repaint(); $(`tr[data-i="${n}"] input`).focus(); }
   else if ("clearclass" in d) { const old = signing; dropClass(); repaint(); toast("Cleared the class", () => { signing = old; keepClass(); if (page().name === "signing") repaint(); }); }
 });
 $("#pageView").addEventListener("submit", e => {
@@ -47,15 +48,15 @@ $("#pageView").addEventListener("submit", e => {
     if (!at(i, "ovr").checkValidity()) return fail("Overalls go from 0 to 99.", at(i, "ovr"));
   }
   const before = JSON.stringify(data), t = Date.now();
-  rows.forEach(([r], n) => data.recruits.push(cleanRecruit({ year: "Freshman", source: "High school", ...r, id: newId(), added: t + n, classYear: y.value })));
+  rows.forEach(([r], n) => data.recruits.push(cleanRecruit({ year: "Freshman", source: "High school", ...r, id: newId(), added: t + n, classYear: y.value }))); const joined = rows.filter(([r]) => r.source !== HERE).length;
   const ok = save(); if (!ok) { data = cleanData(JSON.parse(before)); return; }
-  dropClass(); goTo("team"); toast(`Added ${rows.length} ${rows.length === 1 ? "recruit" : "recruits"} to the ${y.value} class`, () => undoTo(before));
+  dropClass(); goTo("team"); toast(joined ? `Added ${joined} ${joined === 1 ? "recruit" : "recruits"} to the ${y.value} class${rows.length > joined ? ` and ${rows.length - joined} from your roster` : ""}` : `Added ${rows.length} ${rows.length === 1 ? "player" : "players"} from your roster`, () => undoTo(before));
 });
 // Enter moves down, and off the last row it makes a new one.
 $("#pageView").addEventListener("keydown", e => {
   if (e.key !== "Enter" || e.target.tagName !== "INPUT" || !e.target.closest("#classForm tbody")) return;
   e.preventDefault(); const i = +e.target.closest("tr").dataset.i + 1, n = e.target.name;
-  if (i >= signing.rows.length) { signing.rows.push(...blankRows(5)); keepClass(); repaint(); }
+  if (i >= signing.rows.length) { signing.rows.push(...blankRows(5).map(() => signing.rows.at(-1)?.source === HERE ? { source: HERE, year: "Junior" } : {})); keepClass(); repaint(); }
   $(`tr[data-i="${i}"] [name=${n}]`).focus();
 });
 

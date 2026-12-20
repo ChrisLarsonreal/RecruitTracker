@@ -46,11 +46,11 @@ function renderPlayer() {
 
   $("#playerView").innerHTML = `<header class="hero player-hero" style="--star-hero:${starHero}"><div class="wrap hero-grid"><div class="hero-copy">
       <h1 id="playerName" tabindex="-1">${esc(fullName(r))}</h1>${stars(r.stars)}
-      <p class="class-line">${esc([r.pos + (r.arch ? " " + r.arch : ""), r.year, r.number && "#" + r.number].filter(Boolean).join(", "))}${onTeam(r) ? "" : `<br><b>${esc(statusText(r))}</b>`}</p>
+      <p class="class-line">${esc([r.pos + (r.arch ? " " + r.arch : ""), r.year, r.number && "#" + r.number, !arrived(r) && `arrives in ${r.classYear}`].filter(Boolean).join(", "))}${onTeam(r) ? "" : `<br><b>${esc(statusText(r))}</b>`}</p>
       ${r.awards.length ? `<ul class="badges">${awardList(r).map(([n, y]) => `<li><b>${esc(n)}</b>${y.length ? " " + y.join(", ") : ""}</li>`).join("")}</ul>` : ""}
       <div class="hero-actions"><button type="button" class="btn btn-hero" data-game="">Add game</button><button type="button" class="btn btn-ghost" data-edit="${esc(r.id)}">Edit recruit</button><button type="button" class="btn btn-ghost" data-status>Change status</button><button type="button" class="btn btn-ghost" data-award>${r.awards.length ? "Awards" : "Add award"}</button><a class="btn btn-ghost" href="#compare/${encodeURIComponent(r.id)}">Compare</a>${years.length ? `<button type="button" class="btn btn-ghost" data-card>Player card</button>` : ""}</div>
     </div><div class="rack" aria-hidden="true"><div class="rod"></div><span class="hang">${jersey(r, { away: true })}</span></div></div></header>
-    <main class="wrap">${prev ? `<nav class="pager" aria-label="Other recruits"><a class="link" href="${playerLink(prev)}">Previous: ${esc(fullName(prev))}</a><a class="link" href="${playerLink(next)}">Next: ${esc(fullName(next))}</a></nav>` : ""}${years.length ? `<dl class="totals">${[["Career games", () => career.gp || "–"], ...headlines(r.pos)].map(([l, f]) => `<div><dt>${l}</dt><dd>${f(career.stats, career.gp)}</dd></div>`).join("")}</dl>` : ""}
+    <main class="wrap">${next ? `<nav class="pager" aria-label="Other recruits">${prev ? `<a class="link" href="${playerLink(prev)}">Previous: ${esc(fullName(prev))}</a>` : "<span></span>"}<a class="link" href="${playerLink(next)}">Next: ${esc(fullName(next))}</a></nav>` : ""}${years.length ? `<dl class="totals">${[["Career games", () => career.gp || "–"], ...headlines(r.pos)].map(([l, f]) => `<div><dt>${l}</dt><dd>${f(career.stats, career.gp)}</dd></div>`).join("")}</dl>` : ""}
     <div class="layout"><div>${body}</div><aside class="side">
       ${playerWatch(r)}
       ${highs.length ? `<section><h2>Best games</h2><ul class="highs">${highs.map(([l, b]) => `<li><span>${l}</span><b>${whole(b.v)}</b><small>${esc(versus(b.g))}, ${b.g.season}</small></li>`).join("")}</ul></section>` : ""}
@@ -71,6 +71,7 @@ function neighbors(r) {
   let list = visible();
   if (!list.includes(r)) list = data.recruits.filter(x => onTeam(x) === onTeam(r)).sort(SORTS.name);
   if (list.length < 2) return [];
+  if (list.length === 2) return [null, list.find(x => x !== r)];
   const i = list.indexOf(r);
   return [list[(i - 1 + list.length) % list.length], list[(i + 1) % list.length]];
 }
@@ -175,7 +176,7 @@ function gameHint(r) {
   $("#gameHint").textContent = n ? `${n} other ${n === 1 ? "recruit has" : "recruits have"} stats in this game. Changing the details here changes them for everyone.` : "";
 }
 function blankGame(r) {
-  const { season: now, stage } = data.clock, season = picked ?? now, slot = stageOf(stage).slot;
+  const { season: now, stage } = data.clock, season = picked ?? Math.max(now, r?.classYear ?? 0), slot = stageOf(stage).slot;
   if (season === now && slot && !stageGame()) return { season, week: slot.week, type: slot.type, opp: "", site: slot.type === GAME_TYPES[0] ? "home" : "neutral" };
   const weeks = data.games.filter(g => g.season === season && g.type === GAME_TYPES[0] && g.week != null).map(g => g.week);
   return { season, week: weeks.length ? Math.min(30, Math.max(...weeks) + 1) : 1, type: GAME_TYPES[0], opp: "", site: "home" };
@@ -184,7 +185,7 @@ function openGame(id, fresh) {
   const r = route(), line = r.games.find(l => l.game === id);
   mode = { kind: "game", game: line ? id : null };
   sf.reset();
-  const others = data.games.filter(g => !r.games.some(l => l.game === g.id));
+  const others = data.games.filter(g => !r.games.some(l => l.game === g.id) && arrived(r, g.season));
   $("#gamePick").hidden = !!line || !others.length;
   S.gameId.innerHTML = `<option value="">New game</option>` + [...others].sort((a, b) => gameOrder(b, a)).map(g => `<option value="${esc(g.id)}">${g.season} ${esc(when(g))} ${esc(versus(g))}${g.us != null && g.them != null ? ", " + score(g) : ""}</option>`).join("") + (line ? `<option value="${esc(id)}"></option>` : "");
   // After logging a game for one recruit, the next recruit most likely played in it too.

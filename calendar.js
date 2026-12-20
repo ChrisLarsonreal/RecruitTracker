@@ -26,7 +26,7 @@ function weekChecks() {
   }
   if (data.games.some(x => x.season === y)) {
     const past = STAGES.slice(0, STAGES.indexOf(st)).filter(s => s.slot && s.slot.week < 15 && s.slot.week > 0 && !byes.includes(s.k) && !stageGame(s.k));
-    if (past.length) out.push({ text: `No game for ${past.length > 4 ? `${past.length} earlier weeks` : past.map(s => s.l.toLowerCase()).join(", ").replace(/, ([^,]+)$/, " and $1")}.`, acts: go("game/new", "Log one") + `<button type="button" class="link" data-bye="${past.map(s => s.k).join(" ")}">Those were bye weeks</button>` });
+    if (past.length) out.push({ quiet: st.slot && st.slot.week < 15, text: `No game for ${past.length > 4 ? `${past.length} earlier weeks` : `${past.length > 1 ? "weeks" : "week"} ${past.map(s => s.slot.week).join(", ").replace(/, ([^,]+)$/, " and $1")}`}.`, acts: go("game/new", "Log one") + `<button type="button" class="link" data-bye="${past.map(s => s.k).join(" ")}">${past.length > 1 ? "Those were bye weeks" : "Bye week"}</button>` });
   }
   if (stage === "pre") {
     const old = here.filter(r => r.seasons[y]?.ovr == null);
@@ -34,7 +34,7 @@ function weekChecks() {
   }
   if (stage === "pre" || stage === "off") {
     const open = Object.keys(ROLES).filter(k => !staffNow().some(s => s.role === k));
-    if (open.length) out.push({ text: `No ${open.map(k => ROLES[k].toLowerCase()).join(", ").replace(/, ([^,]+)$/, " or $1")} added.`, acts: go("staff", "Add staff") });
+    if (open.length === 3) out.push({ text: `No coaches added yet.`, acts: go("staff", "Add staff") });
     const holes = team.map(r => [r, gaps(r)]).filter(x => x[1].length);
     if (holes.length) out.push({ text: `${holes.length} ${holes.length === 1 ? "recruit is" : "recruits are"} missing details.`, more: `<details><summary>Show who</summary><ul>${holes.map(([r, h]) => `<li><a class="link" href="${playerLink(r)}">${esc(fullName(r))}</a> <span class="soft">${h.join(", ")}</span></li>`).join("")}</ul></details>` });
   }
@@ -62,7 +62,7 @@ function advance() {
   toast(`Now in ${data.clock.season}, ${n.l.toLowerCase()}`, () => undoTo(before));
 }
 function askAdvance() {
-  const list = weekChecks();
+  const list = weekChecks().filter(c => !c.quiet); // you already chose to skip those
   if (!list.length) return $("#advDialog").close(), advance();
   $("#advTitle").textContent = `Before you leave ${stageOf(data.clock.stage).l.toLowerCase()}`;
   $("#advBody").innerHTML = checkList(list); $("#advGo").textContent = `${advanceLabel()} anyway`;
@@ -73,7 +73,7 @@ document.addEventListener("click", e => {
   const t = e.target.closest("[data-advance], [data-bye], [data-seasonover], #advBody a"); if (!t) return;
   const d = t.dataset, open = $("#advDialog").open;
   if ("advance" in d) askAdvance();
-  else if (d.bye) { data.clock.byes = [...new Set([...data.clock.byes, ...d.bye.split(" ")])]; save(); render(); if (open) { if (weekChecks().length) askAdvance(); else { $("#advDialog").close(); advance(); } } }
+  else if (d.bye) { data.clock.byes = [...new Set([...data.clock.byes, ...d.bye.split(" ")])]; save(); render(); if (open) { if (weekChecks().some(c => !c.quiet)) askAdvance(); else { $("#advDialog").close(); advance(); } } }
   else if ("seasonover" in d) { const before = JSON.stringify(data); $("#advDialog").close(); data.clock.stage = "off"; save(); render(); toast("Moved to the offseason", () => undoTo(before)); }
   else $("#advDialog").close();
 });

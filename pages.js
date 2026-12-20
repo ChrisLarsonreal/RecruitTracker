@@ -15,7 +15,7 @@ function page() {
   if (h[0] === "records") return { name: "records" };
   if (h[0] === "roster" && data.recruits.length) return { name: "roster" };
   if (h[0] === "newyear" && (data.recruits.length || data.staff.length)) return { name: "newyear" };
-  if (h[0] === "signing") return { name: "signing" };
+  if (h[0] === "signing") return { name: "signing", here: h[1] === "here" };
   if (h[0] === "needs") return { name: "needs" };
   if (h[0] === "coaches") return { name: "coaches" };
   if (h[0] === "staff") return { name: "staff" };
@@ -111,13 +111,13 @@ function comparePage({ a, b }) {
 let rosterSeason = null;
 function rosterPage() {
   const y = rosterSeason ??= data.clock.season;
-  const list = data.recruits.filter(onTeam).sort((a, b) => SORTS.pos(a, b) || SORTS.name(a, b));
+  const list = data.recruits.filter(r => onTeam(r) && arrived(r, y)).sort((a, b) => SORTS.pos(a, b) || SORTS.name(a, b));
   const sel = (n, options, v, label) => `<select name="${n}" aria-label="${label}">${options.map(([k, l]) => `<option value="${esc(k)}" ${k === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
   return subHero("Update roster", "Change overalls, years and statuses for everyone on the team, then save once.") + `<main class="wrap page"><form id="rosterForm" novalidate>
     <div class="sec-tools season-pick"><label>Season<input name="season" type="number" min="2000" max="2100" value="${y}"></label></div>
     <p class="hint roster-hint">Overalls are saved for this season. The grey number is what they are now.</p>
     ${list.length ? `<div class="table-wrap entry" tabindex="0" role="region" aria-label="Roster"><table class="pin"><thead><tr>${["Name", "Pos", "Overall", "Year", "Development", "Status"].map(h => `<th scope="col" class="plain">${h}</th>`).join("")}</tr></thead><tbody>${list.map(r => { const n = esc(fullName(r)); return `<tr data-rid="${esc(r.id)}"><th scope="row">${n}</th><td><b>${r.pos}</b></td><td><input name="ovr" type="number" min="0" max="99" placeholder="${r.ovr ?? ""}" value="${r.seasons[y]?.ovr ?? ""}" aria-label="Overall for ${n}"></td><td>${sel("year", YEARS.map(v => [v, v]), r.year, `Year for ${n}`)}</td><td>${sel("dev", [["", "Not known yet"], ...["Normal", "Impact", "Star", "Elite"].map(v => [v, v])], r.dev, `Development for ${n}`)}</td><td>${sel("status", Object.entries(STATUSES), r.status, `Status for ${n}`)}</td></tr>`; }).join("")}</tbody></table></div>
-    <p class="form-err" id="rosterErr" role="alert" hidden></p><div class="save-bar"><button type="submit" class="btn btn-main">Save roster</button><button type="button" class="btn btn-line" data-seniors>Mark seniors as graduated</button></div>` : `<p class="hint">Nobody is on the current team right now.</p>`}</form></main>`;
+    <p class="form-err" id="rosterErr" role="alert" hidden></p><div class="save-bar"><button type="submit" class="btn btn-main">Save roster</button><button type="button" class="btn btn-line" data-seniors>Mark seniors as graduated</button></div>` : `<p class="hint">Nobody is on the team this season yet. Recruits show up here once they arrive.</p>`}</form></main>`;
 }
 function saveRoster(f) {
   const bad = $$("input", f).find(i => !i.checkValidity() || i.name === "season" && !i.value);
@@ -176,8 +176,8 @@ function gamePage(p) {
       <label>Type<select name="type">${GAME_TYPES.map(t => `<option ${t === f.type ? "selected" : ""}>${t}</option>`).join("")}</select></label>${input("opp", "Opponent", "", 'list="schools" maxlength="32" autocomplete="off"')}
       <label>Where<select name="site">${[["home", "Home"], ["away", "Away"], ["neutral", "Neutral site"]].map(([k, l]) => `<option value="${k}" ${k === f.site ? "selected" : ""}>${l}</option>`).join("")}</select></label>${input("us", "Your team’s points", "", 'type="number" min="0" max="200"')}${input("them", "Opponent’s points", "", 'type="number" min="0" max="200"')}</div>
     <p class="hint" id="twin"></p>
-    ${sections || `<p class="hint">${data.recruits.length ? "Nobody on the current team was signed by this season." : "Add recruits first, then their stats can go here."}</p>`}
-    ${hidden && !entry.all ? `<p class="hint">${hidden} ${hidden === 1 ? "recruit isn’t" : "recruits aren’t"} shown because they’ve left or hadn’t signed yet. <button type="button" class="link" data-showall>Show everyone</button></p>` : ""}
+    ${sections || `<p class="hint">${data.recruits.some(onTeam) ? `Your recruits haven’t arrived yet, so there are no stats to enter for ${y}.` : `You have nobody to track in ${y} yet.`} You can still save the score. To track players who were already on the team, <a class="link" href="#signing/here">add them here</a>. Your entry will be waiting when you come back.</p>`}
+    ${hidden && !entry.all && sections ? `<p class="hint">${hidden} ${hidden === 1 ? "recruit isn’t" : "recruits aren’t"} shown because they’ve left or haven’t arrived yet. <button type="button" class="link" data-showall>Show everyone</button></p>` : ""}
     <p class="form-err" id="gameErr" role="alert" hidden></p>
     <div class="save-bar"><button type="submit" class="btn btn-main">${isNew ? "Save game" : "Save changes"}</button><span class="soft" id="playedCount">${playedText()}</span>${isNew ? "" : `<button type="button" class="btn btn-line push" data-delgame>Delete game</button>`}</div></form></main>`;
 }
