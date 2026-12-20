@@ -29,7 +29,8 @@ function weekChecks() {
     if (past.length) out.push({ quiet: st.slot && st.slot.week < 15, text: `No game for ${past.length > 4 ? `${past.length} earlier weeks` : `${past.length > 1 ? "weeks" : "week"} ${past.map(s => s.slot.week).join(", ").replace(/, ([^,]+)$/, " and $1")}`}.`, acts: go("game/new", "Log one") + `<button type="button" class="link" data-bye="${past.map(s => s.k).join(" ")}">${past.length > 1 ? "Those were bye weeks" : "Bye week"}</button>` });
   }
   if (stage === "pre") {
-    const old = here.filter(r => r.seasons[y]?.ovr == null);
+    // Someone added from the roster with an overall already has this season's number.
+    const old = here.filter(r => r.seasons[y]?.ovr == null && !(r.source === HERE && r.ovr != null && !ovrYears(r).length));
     if (old.length) out.push({ text: `${old.length} ${old.length === 1 ? "recruit needs" : "recruits need"} a ${y} overall.`, more: listNames(old), acts: go("roster", "Update roster") });
   }
   if (stage === "pre" || stage === "off") {
@@ -120,6 +121,7 @@ function finishYear(form) {
     for (const d of $$(".staff-row[data-sid]", form)) if (!$("[name=stays]", d).checked) { const s = staffById(d.dataset.sid), name = $("[name=hire]", d).value.trim(); s.to = y; const j = readJob(d, y + 1); if (j) addJob(s, j); if (name) data.staff.push(cleanStaff({ role: s.role, name, from: y + 1 })); }
     for (const tr of $$("[data-rid]", form)) {
       const r = data.recruits.find(x => x.id === tr.dataset.rid), v = n => $(`[name=${n}]`, tr).value, rs = !!$("[name=rs]", tr)?.checked, cur = yearIn(r, y), s = v("status");
+      if (r.ovr != null && r.seasons[y]?.ovr == null) setOvr(r, y, r.ovr); // keep what they were this year
       const was = (r.seasons[y] ||= { year: cur }); was.year ||= cur; if (rs) was.rs = true;
       if (s !== "team") { r.status = s; r.leftYear = y; r.year = cur; if (s === "drafted") r.draft = { round: num(v("round"), 1, 7), pick: num(v("pick"), 1, 300), team: v("nfl").trim() }; continue; }
       r.year = yearAfter(cur, rs) || cur;
