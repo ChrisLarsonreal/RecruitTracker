@@ -7,6 +7,7 @@ Open `index.html` in a browser, or turn on GitHub Pages (Settings, Pages, deploy
 - `index.html`: the home page
 - `styles.css`: the look
 - `data.js`: positions, archetypes, states and school colors
+- `usmap.js`: the state shapes for the recruiting map (US Census Bureau outlines from us-atlas, ISC license, copyright Michael Bostock)
 - `stats.js`: which stats each position tracks, and the season and career math
 - `app.js`: the home page, recruit form and saving
 - `player.js`: the player page, status, awards, overalls and single-player stat entry

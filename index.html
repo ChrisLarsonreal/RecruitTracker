@@ -7,7 +7,7 @@
 <meta name="description" content="Track every recruit in your college football dynasty.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=6">
+<link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
 <nav class="topnav" aria-label="Main"><div class="wrap" id="nav"></div><div class="subnav"><div class="wrap" id="subnav"></div></div></nav>
@@ -67,7 +67,7 @@
 
     <aside class="side" id="side">
       <section><h2>Star breakdown</h2><div id="starBars"></div></section>
-      <section><h2>Where they’re from</h2><p class="hint" id="mapHint"></p><div id="map" class="map"></div></section>
+      <section><h2>Where they’re from</h2><p class="hint" id="mapHint"></p><div id="map" class="map"></div><button type="button" class="link" id="mapBig">Bigger map</button></section>
       <section><h2>By position</h2><div id="posBars" class="pos-bars"></div></section>
     </aside>
   </div>
@@ -233,15 +233,21 @@
   <div class="dlg-foot"><button type="button" class="btn btn-main" id="advGo"></button><button type="button" class="btn btn-line" data-close>Stay here</button></div>
 </dialog>
 
+<dialog id="mapDialog" class="dlg dlg-map" aria-labelledby="mapTitle">
+  <div class="dlg-head"><h2 id="mapTitle">Where they’re from</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+  <div class="dlg-body"><div id="bigMap" class="map"></div></div>
+</dialog>
+
 <div class="toast" id="toast" role="status" hidden><span></span><button type="button" hidden>Undo</button></div>
-<script src="data.js?v=6"></script>
-<script src="stats.js?v=6"></script>
-<script src="app.js?v=6"></script>
-<script src="player.js?v=6"></script>
-<script src="dynasty.js?v=6"></script>
-<script src="report.js?v=6"></script>
-<script src="calendar.js?v=6"></script>
-<script src="offseason.js?v=6"></script>
-<script src="pages.js?v=6"></script>
+<script src="data.js?v=7"></script>
+<script src="usmap.js?v=7"></script>
+<script src="stats.js?v=7"></script>
+<script src="app.js?v=7"></script>
+<script src="player.js?v=7"></script>
+<script src="dynasty.js?v=7"></script>
+<script src="report.js?v=7"></script>
+<script src="calendar.js?v=7"></script>
+<script src="offseason.js?v=7"></script>
+<script src="pages.js?v=7"></script>
 </body>
 </html>

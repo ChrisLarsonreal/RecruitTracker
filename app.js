@@ -268,6 +268,23 @@ function renderHome() {
   renderList();
 }
 
+// Clickable US map. Every state is a shape, and the ones you've recruited from can be picked.
+let usCounts = {};
+function usMap(st, mx, big) {
+  const shape = k => {
+    const n = st[k] || 0, on = ui.state === k;
+    return `<path d="${US_MAP[k][0]}" data-fstate="${k}" data-n="${n}" class="${n ? "has" : ""}${on ? " on" : ""}" ${n ? `style="--heat:${40 + 60 * n / mx}%"` : ""} ${n || on ? `role="button" tabindex="0" aria-pressed="${on}" aria-label="${STATES[k]}: ${n}"` : 'aria-hidden="true"'}/>`;
+  };
+  // Picked state last so its outline sits on top
+  const keys = Object.keys(US_MAP).filter(k => k !== "DC" && k !== ui.state).concat("DC", US_MAP[ui.state] && ui.state !== "DC" ? ui.state : []);
+  const room = big ? 900 : 3200, size = big ? 19 : 32;
+  return `<svg class="usa" viewBox="0 0 975 610" role="group" aria-label="Map of where your recruits are from">${keys.map(shape).join("")}${keys.filter(k => st[k] && US_MAP[k][3] > room).map(k => `<text x="${US_MAP[k][1]}" y="${US_MAP[k][2] + size * .36}" font-size="${size}">${big ? `${k} ${st[k]}` : st[k]}</text>`).join("")}</svg><div class="tip" hidden></div>`;
+}
+function stateChips(st) {
+  const list = Object.entries(st).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return list.length ? `<div class="state-chips">${list.map(([k, n]) => `<button type="button" data-fstate="${k}" aria-pressed="${ui.state === k}" aria-label="${STATES[k] || "Outside the US"}: ${n}">${k === "INTL" ? "Outside the US" : k} <b>${n}</b></button>`).join("")}</div>` : "";
+}
+
 function bar(label, n, max, attrs, on) {
   return `<button type="button" class="bar${on ? " on" : ""}" ${attrs} aria-pressed="${!!on}" ${n || on ? "" : "disabled"}><span class="bar-l">${label}</span><span class="bar-t"><i style="width:${max ? n / max * 100 : 0}%"></i></span><b>${n}</b></button>`;
 }
@@ -280,11 +297,9 @@ function renderSide(all) {
 
   const st = {}; all.forEach(r => { if (r.state) st[r.state] = (st[r.state] || 0) + 1; });
   const mx = Math.max(1, ...Object.entries(st).filter(([k]) => k !== "INTL").map(x => x[1]));
-  $("#map").innerHTML = MAP_ROWS.join(" ").split(" ").map(s => {
-    if (s === "--") return "<span></span>";
-    const n = st[s] || 0;
-    return `<button type="button" data-fstate="${s}" class="${n ? "has" : ""}${ui.state === s ? " on" : ""}" style="--heat:${n ? 45 + 55 * n / mx : 0}%" ${n || ui.state === s ? "" : "disabled"} aria-pressed="${ui.state === s}" aria-label="${STATES[s]}: ${n}" title="${STATES[s]}: ${n}">${s}</button>`;
-  }).join("");
+  usCounts = st;
+  $("#map").innerHTML = usMap(st, mx, false) + stateChips(st);
+  if ($("#mapDialog").open) $("#bigMap").innerHTML = usMap(st, mx, true) + stateChips(st);
   const best = Object.entries(st).filter(([k]) => k !== "INTL").sort((a, b) => b[1] - a[1]);
   $("#mapHint").textContent = best.length ? (best.length === 1 || best[0][1] > best[1][1] ? `${STATES[best[0][0]]} leads with ${best[0][1]}.` : `${best.length} states so far.`) + " Pick a state to filter." : "Add a hometown state to fill in the map.";
 }
@@ -536,7 +551,7 @@ function toast(msg, undo) {
 function clearFilters() { Object.assign(ui, { q: "", cls: "", pos: "", stars: "", state: "" }); $("#q").value = ""; }
 const toggle = (k, v) => { ui[k] = ui[k] === v ? "" : v; render(); };
 document.addEventListener("click", e => {
-  const t = e.target.closest("button, tr[data-open]");
+  const t = e.target.closest("button, tr[data-open], .usa [tabindex]");
   if (!t) return;
   const d = t.dataset;
   if ("close" in d) t.closest("dialog").close();
@@ -551,7 +566,12 @@ document.addEventListener("click", e => {
   else if (d.sort) { ui.dir = ui.sort === d.sort ? -ui.dir : 1; ui.sort = d.sort; renderList(); $(`[data-sort="${d.sort}"]`)?.focus(); }
   else if (d.fstars) { toggle("stars", d.fstars); $(`[data-fstars="${d.fstars}"]`)?.focus(); }
   else if (d.fpos) { toggle("pos", d.fpos); $(`[data-fpos="${d.fpos}"]`)?.focus(); }
-  else if (d.fstate) { toggle("state", d.fstate); $(`[data-fstate="${d.fstate}"]`)?.focus(); }
+  else if (d.fstate) {
+    const dlg = $("#mapDialog"), from = t.closest("#bigMap") ? "#map" : "#" + t.closest("[id]").id, chip = t.tagName === "BUTTON" ? "button" : "path";
+    if (dlg.open) dlg.close();
+    toggle("state", d.fstate); ($(`${from} ${chip}[data-fstate="${d.fstate}"]`) || $("#mapBig")).focus({ preventScroll: true });
+    if (from === "#map" && t.isConnected === false && dlg.returnTo) { dlg.returnTo = false; $("#rosterTitle").parentElement.scrollIntoView(); }
+  }
 });
 $("#addBtn").addEventListener("click", () => openForm());
 $("#programBtn").addEventListener("click", () => openProgram());
@@ -569,6 +589,19 @@ $("#list").addEventListener("change", e => {
   else return;
   renderList(); $("#" + e.target.id)?.focus();
 });
+// Enter or space picks a state, and hovering names it.
+document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".usa [tabindex]")) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent("click", { bubbles: true })); } });
+for (const box of [$("#map"), $("#bigMap")]) {
+  box.addEventListener("pointermove", e => {
+    const tip = $(".tip", box), k = e.target.dataset?.fstate; if (!tip) return;
+    tip.hidden = !k || e.target.tagName !== "path"; if (tip.hidden) return;
+    const n = usCounts[k] || 0, r = box.getBoundingClientRect();
+    tip.innerHTML = `<b>${STATES[k]}</b> ${n ? `${n} ${n === 1 ? "recruit" : "recruits"}` : "nobody yet"}`;
+    tip.style.left = Math.max(0, Math.min(r.width - tip.offsetWidth, e.clientX - r.left - tip.offsetWidth / 2)) + "px"; tip.style.top = e.clientY - r.top - tip.offsetHeight - 14 + "px";
+  });
+  box.addEventListener("pointerleave", () => { const tip = $(".tip", box); if (tip) tip.hidden = true; });
+}
+$("#mapBig").addEventListener("click", () => { $("#mapDialog").showModal(); $("#mapDialog").returnTo = true; render(); });
 $("#snooze").addEventListener("click", () => { data.snooze = Date.now() + 7 * DAY; save(false); renderReminder(); });
 $("#remindBackup").addEventListener("click", () => $("#exportBtn").click());
 // Scrolling the page shouldn't change a number you just typed.

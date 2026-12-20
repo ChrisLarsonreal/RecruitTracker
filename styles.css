@@ -127,10 +127,17 @@ tbody .stars svg { width: 15px; height: 15px; }
 .bar:disabled { color: #616c74; }
 .bar:not(:disabled):hover .bar-t, .bar.on .bar-t { box-shadow: 0 0 0 2px var(--ink); }
 .bar.on .bar-l { font-weight: 750; }
-.map { display: grid; grid-template-columns: repeat(11, 1fr); gap: 3px; }
-.map button { aspect-ratio: 1; min-width: 0; padding: 0; border: 0; border-radius: 3px; font-size: .72rem; font-weight: 600; background: #d6dce0; color: #5b656d; }
-.map .has { background: color-mix(in srgb, var(--team-ink) var(--heat), #8b959c); color: #fff; font-weight: 750; }
-.map .has:hover, .map .on { box-shadow: 0 0 0 2px var(--page), 0 0 0 4px var(--ink); }
+.map { position: relative; }
+.usa { display: block; width: 100%; height: auto; overflow: visible; }
+.usa path { fill: #cbd3d8; stroke: var(--page); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-linejoin: round; outline: none; }
+.usa .has { fill: color-mix(in srgb, var(--team-ink) var(--heat), #a9b3ba); cursor: pointer; }
+.usa .has:hover { stroke: var(--ink); stroke-width: 1.5; }
+.usa .on, .usa path:focus-visible { stroke: var(--ink); stroke-width: 2.5; }
+.usa text { fill: #fff; font-weight: 800; text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: rgba(0,0,0,.35); stroke-width: 3px; }
+.state-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.state-chips button { border: 1px solid #b4bdc3; background: var(--sheet); border-radius: 4px; padding: 4px 9px; font-size: .88rem; min-height: 32px; } .state-chips button:hover { border-color: var(--ink); } .state-chips [aria-pressed=true] { background: var(--team-ink); border-color: var(--team-ink); color: #fff; }
+#mapBig { margin-top: 8px; }
+.dlg.dlg-map { width: min(1060px, calc(100vw - 24px)); } .dlg-map .usa path { stroke: var(--sheet); } .dlg-map .usa .has:hover, .dlg-map .usa .on, .dlg-map .usa path:focus-visible { stroke: var(--ink); }
 
 .empty { padding: 48px 0; max-width: 54ch; }
 .empty h2 { font-size: 1.8rem; }
