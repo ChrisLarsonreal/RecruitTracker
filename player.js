@@ -1,28 +1,5 @@
 "use strict";
-/* ---------- moving between the home page and a player ---------- */
-let homeScroll = 0, picked = null; // picked: season shown in the game log
-const route = () => {
-  const m = location.hash.match(/^#player\/(.+)$/);
-  if (!m) return null;
-  let id; try { id = decodeURIComponent(m[1]); } catch { return null; }
-  return data.recruits.find(r => r.id === id) || null;
-};
-function go(id) {
-  if (id) { homeScroll = scrollY; location.hash = "player/" + encodeURIComponent(id); }
-  else { history.pushState(null, "", location.pathname + location.search); show(); }
-}
-function show() {
-  const r = route(), wasPlayer = !$("#playerView").hidden;
-  $("#homeView").hidden = !!r; $("#playerView").hidden = !r;
-  $$("dialog[open]").forEach(d => d.close());
-  picked = null;
-  render();
-  scrollTo(0, r ? 0 : homeScroll);
-  if (r) $("#playerName").focus({ preventScroll: true }); else if (wasPlayer) $("#programName").focus({ preventScroll: true });
-}
-window.addEventListener("hashchange", show);
-window.addEventListener("popstate", show);
-
+let picked = null; // season shown in the game log
 /* ---------- player page ---------- */
 const score = g => g.us == null || g.them == null ? "–" : `${g.us > g.them ? "W" : g.us < g.them ? "L" : "T"} ${g.us}–${g.them}`;
 const versus = g => `${{ home: "vs", away: "at", neutral: "vs" }[g.site]} ${g.opp}`;
@@ -38,12 +15,12 @@ function statTable(groups, lead, rows, foot) {
 }
 
 function renderPlayer() {
-  const r = route(), years = seasonsOf(r), career = careerStats(r);
+  const r = route(), [prev, next] = neighbors(r), years = seasonsOf(r), career = careerStats(r);
   document.title = `${fullName(r)} stats`;
   if (!years.includes(picked)) picked = years.at(-1) ?? null;
   const starHero = contrast("#ffc933", data.program.primary) >= 2 ? "#ffc933" : inkOn(data.program.primary);
   const where = r.state && r.state !== "INTL" ? [r.city, STATES[r.state]].filter(Boolean).join(", ") : home(r);
-  const facts = [["Overall", r.ovr], ["Development", r.dev], ["Scouting", r.gem], ["National rank", r.natRank && "#" + r.natRank], ["Position rank", r.posRank && `#${r.posRank} ${r.pos}`], ["Hometown", where], ["Height", r.ft && `${r.ft}'${r.inch ?? 0}"`], ["Weight", r.weight && `${r.weight} lbs`], ["Recruiting class", r.classYear], ["Year", r.year], ["Came from", r.source]].filter(x => x[1] != null && x[1] !== "");
+  const facts = [["Development", r.dev], ["Scouting", r.gem], ["National rank", r.natRank && "#" + r.natRank], ["Position rank", r.posRank && `#${r.posRank} ${r.pos}`], ["Hometown", where], ["Height", r.ft && `${r.ft}'${r.inch ?? 0}"`], ["Weight", r.weight && `${r.weight} lbs`], ["Recruiting class", r.classYear], ["Year", r.year], ["Came from", r.source]].filter(x => x[1] != null && x[1] !== "");
 
   let body;
   if (!years.length) {
@@ -53,7 +30,7 @@ function renderPlayer() {
     const cur = per.find(p => p.y === picked), log = gameLog(r, picked), logGroups = groupsFor(r, log.map(x => x.line.stats)), sum = addStats(log.map(x => x.line.stats));
     const yr = r.seasons[picked]?.year || r.year;
     body = `<section class="sec" aria-labelledby="carTitle"><div class="sec-head"><h2 id="carTitle">Career</h2><div class="sec-tools"><button type="button" class="btn btn-line" data-totals="">Enter season totals</button></div></div>
-      ${statTable(groups, { label: "Career stats by season", heads: ["Season", "Year", "GP"], left: 2 }, per.map(p => ({ sel: p.y === picked, attrs: `data-season="${p.y}"`, stats: p.stats, lead: `<th scope="row"><button type="button" class="link" data-season="${p.y}" aria-pressed="${p.y === picked}">${p.y}</button></th><td class="l">${esc(r.seasons[p.y]?.year || "–")}</td><td>${p.gp || "–"}</td>` })), { stats: career.stats, lead: `<th scope="row">Career</th><td></td><td>${career.gp || "–"}</td>` })}</section>
+      ${statTable(groups, { label: "Career stats by season", heads: ["Season", "Year", "OVR", "GP"], left: 2 }, per.map(p => ({ sel: p.y === picked, attrs: `data-season="${p.y}"`, stats: p.stats, lead: `<th scope="row"><button type="button" class="link" data-season="${p.y}" aria-pressed="${p.y === picked}">${p.y}</button></th><td class="l">${esc(r.seasons[p.y]?.year || "–")}</td><td>${r.seasons[p.y]?.ovr ?? "–"}</td><td>${p.gp || "–"}</td>` })), { stats: career.stats, lead: `<th scope="row">Career</th><td></td><td></td><td>${career.gp || "–"}</td>` })}</section>
     <section class="sec" aria-labelledby="logTitle"><div class="sec-head"><h2 id="logTitle">${picked} season</h2><div class="sec-tools">
       <label><span class="sr">Year in school in ${picked}</span><select id="seasonYear">${YEARS.map(v => `<option ${v === yr ? "selected" : ""}>${v}</option>`).join("")}</select></label>
       <button type="button" class="btn btn-main" data-game="">Add game</button></div></div>
@@ -67,21 +44,108 @@ function renderPlayer() {
   }).filter(Boolean);
 
   $("#playerView").innerHTML = `<header class="hero player-hero" style="--star-hero:${starHero}"><div class="wrap hero-grid"><div class="hero-copy">
-      <a class="back" href="#" data-home>All recruits</a>
       <h1 id="playerName" tabindex="-1">${esc(fullName(r))}</h1>${stars(r.stars)}
-      <p class="class-line">${esc([r.pos + (r.arch ? " " + r.arch : ""), r.year, r.number && "#" + r.number].filter(Boolean).join(", "))}</p>
-      <div class="hero-actions"><button type="button" class="btn btn-hero" data-game="">Add game</button><button type="button" class="btn btn-ghost" data-edit="${esc(r.id)}">Edit recruit</button><button type="button" class="btn btn-ghost" data-del="${esc(r.id)}">Delete recruit</button></div>
+      <p class="class-line">${esc([r.pos + (r.arch ? " " + r.arch : ""), r.year, r.number && "#" + r.number].filter(Boolean).join(", "))}${onTeam(r) ? "" : `<br><b>${esc(statusText(r))}</b>`}</p>
+      ${r.awards.length ? `<ul class="badges">${awardList(r).map(([n, y]) => `<li><b>${esc(n)}</b>${y.length ? " " + y.join(", ") : ""}</li>`).join("")}</ul>` : ""}
+      <div class="hero-actions"><button type="button" class="btn btn-hero" data-game="">Add game</button><button type="button" class="btn btn-ghost" data-edit="${esc(r.id)}">Edit recruit</button><button type="button" class="btn btn-ghost" data-status>Change status</button><button type="button" class="btn btn-ghost" data-award>${r.awards.length ? "Awards" : "Add award"}</button><a class="btn btn-ghost" href="#compare/${encodeURIComponent(r.id)}">Compare</a></div>
     </div><div class="rack" aria-hidden="true"><div class="rod"></div><span class="hang">${jersey(r, { away: true })}</span></div></div></header>
-    <main class="wrap">${years.length ? `<dl class="totals">${[["Career games", () => career.gp || "–"], ...headlines(r.pos)].map(([l, f]) => `<div><dt>${l}</dt><dd>${f(career.stats, career.gp)}</dd></div>`).join("")}</dl>` : ""}
+    <main class="wrap">${prev ? `<nav class="pager" aria-label="Other recruits"><a class="link" href="${playerLink(prev)}">Previous: ${esc(fullName(prev))}</a><a class="link" href="${playerLink(next)}">Next: ${esc(fullName(next))}</a></nav>` : ""}${years.length ? `<dl class="totals">${[["Career games", () => career.gp || "–"], ...headlines(r.pos)].map(([l, f]) => `<div><dt>${l}</dt><dd>${f(career.stats, career.gp)}</dd></div>`).join("")}</dl>` : ""}
     <div class="layout"><div>${body}</div><aside class="side">
       ${highs.length ? `<section><h2>Best games</h2><ul class="highs">${highs.map(([l, b]) => `<li><span>${l}</span><b>${whole(b.v)}</b><small>${esc(versus(b.g))}, ${b.g.season}</small></li>`).join("")}</ul></section>` : ""}
-      <section><h2>About</h2><dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${r.notes ? `<p class="notes">${esc(r.notes)}</p>` : ""}</section></aside></div></main>`;
+      <section><h2>Overall</h2>${overallList(r)}<button type="button" class="link" data-ovr>Update overall by season</button></section>
+      <section><h2>About</h2><dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${r.notes ? `<p class="notes">${esc(r.notes)}</p>` : ""}<button type="button" class="link danger" data-del="${esc(r.id)}">Delete recruit</button></section></aside></div></main>`;
   $("#seasonYear")?.addEventListener("change", e => {
     (r.seasons[picked] ||= {}).year = e.target.value;
     if (picked === seasonsOf(r).at(-1)) r.year = e.target.value;
     save(); render(); $("#seasonYear").focus();
   });
 }
+
+const playerLink = r => "#player/" + encodeURIComponent(r.id);
+// Previous and next follow whatever the home page is showing, or everyone by name.
+function neighbors(r) {
+  let list = visible();
+  if (!list.includes(r)) list = data.recruits.filter(x => onTeam(x) === onTeam(r)).sort(SORTS.name);
+  if (list.length < 2) return [];
+  const i = list.indexOf(r);
+  return [list[(i - 1 + list.length) % list.length], list[(i + 1) % list.length]];
+}
+function overallList(r) {
+  const ys = ovrYears(r);
+  if (!ys.length) return r.ovr == null ? `<p class="hint">Not set yet.</p>` : `<p class="big-ovr">${r.ovr}</p>`;
+  const g = growth(r);
+  return `<p class="big-ovr">${r.ovr}${g ? ` <small>${plus(g)} since signing</small>` : ""}</p><dl class="facts">${r.startOvr != null ? `<div><dt>When signed</dt><dd>${r.startOvr}</dd></div>` : ""}${ys.map(y => `<div><dt>${y}</dt><dd>${jump(r, y) ? `<small>${plus(jump(r, y))}</small> ` : ""}${r.seasons[y].ovr}</dd></div>`).join("")}</dl>`;
+}
+
+/* ---------- status, awards and overall ---------- */
+const TF = $("#statusForm").elements;
+TF.status.innerHTML = Object.entries(STATUSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+$("#nfl").innerHTML = NFL_TEAMS.map(t => `<option value="${t}">`).join("");
+$("#awardNames").innerHTML = AWARDS.map(t => `<option value="${t}">`).join("");
+const lastSeason = r => seasonsOf(r).at(-1) || Math.max(r.classYear || 0, ...data.games.map(g => g.season)) || data.program.season;
+function paintStatus() {
+  $$("#statusForm [data-for]").forEach(l => l.hidden = !l.dataset.for.split(" ").includes(TF.status.value));
+  $("#statusHint").textContent = TF.status.value === "team" ? "" : "They’ll move to Alumni and keep all their stats.";
+}
+function openStatus() {
+  const r = route();
+  $("#statusTitle").textContent = `Status for ${fullName(r)}`;
+  TF.status.value = r.status; TF.leftYear.value = r.leftYear ?? lastSeason(r);
+  TF.round.value = r.draft.round ?? ""; TF.pick.value = r.draft.pick ?? ""; TF.team.value = r.draft.team; TF.dest.value = r.dest;
+  paintStatus(); $("#statusDialog").showModal();
+}
+TF.status.addEventListener("change", paintStatus);
+$("#statusForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const bad = $$("#statusForm input").find(i => !i.closest("[hidden]") && !i.reportValidity());
+  if (bad) return;
+  const r = route(), s = TF.status.value;
+  Object.assign(r, { status: s, leftYear: s === "team" ? null : num(TF.leftYear.value, 2000, 2100), dest: s === "transferred" ? TF.dest.value.trim() : "",
+    draft: s === "drafted" ? { round: num(TF.round.value, 1, 7), pick: num(TF.pick.value, 1, 300), team: TF.team.value.trim() } : { round: null, pick: null, team: "" } });
+  const ok = save(); render(); $("#statusDialog").close(); if (ok) toast(`${fullName(r)}: ${statusText(r)}`);
+});
+const AF = $("#awardForm").elements;
+function paintAwards() {
+  const r = route();
+  $("#awardErr").hidden = true;
+  $("#awardEdit").innerHTML = r.awards.map((a, i) => `<li><span>${esc(a.name)}${a.season ? `, ${a.season}` : ""}</span><button type="button" class="link" data-unaward="${i}" aria-label="Remove ${esc(a.name)}">Remove</button></li>`).join("");
+}
+function openAwards() {
+  const r = route();
+  $("#awardTitle").textContent = `Awards for ${fullName(r)}`;
+  AF.award.value = ""; AF.aSeason.value = picked || lastSeason(r);
+  paintAwards(); $("#awardDialog").showModal();
+}
+$("#awardForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const name = AF.award.value.trim();
+  if (!name) { $("#awardErr").hidden = false; AF.award.focus(); return; }
+  route().awards.push({ name, season: num(AF.aSeason.value, 2000, 2100) });
+  save(); render(); paintAwards(); AF.award.value = ""; AF.award.focus();
+});
+$("#awardEdit").addEventListener("click", e => {
+  const i = e.target.dataset.unaward; if (i == null) return;
+  route().awards.splice(+i, 1); save(); render(); paintAwards(); AF.award.focus();
+});
+function openOvr() {
+  const r = route(), now = Math.max(...programSeasons().filter(y => data.games.some(g => g.season === y)), r.classYear || 0, ...seasonsOf(r), ...ovrYears(r)) || data.program.season;
+  const from = Math.min(r.classYear || now, now, ...seasonsOf(r), ...ovrYears(r));
+  const end = Math.min(onTeam(r) ? now : Math.max(r.leftYear || 0, ...seasonsOf(r), ...ovrYears(r), from), from + 7);
+  const box = (n, l, v) => `<label>${l}<input name="${n}" type="number" min="0" max="99" value="${v ?? ""}"></label>`;
+  $("#ovrTitle").textContent = `Overall for ${fullName(r)}`;
+  $("#ovrFields").innerHTML = box("start", "When signed", r.startOvr ?? r.ovr) + Array.from({ length: end - from + 1 }, (_, i) => box("y" + (from + i), from + i, r.seasons[from + i]?.ovr)).join("");
+  $("#ovrDialog").showModal();
+}
+$("#ovrForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const inputs = $$("#ovrFields input");
+  if (inputs.some(i => !i.reportValidity())) return;
+  const r = route(), start = num(inputs[0].value, 0, 99);
+  for (const i of inputs.slice(1)) if (i.value !== "" || r.seasons[i.name.slice(1)]) setOvr(r, +i.name.slice(1), num(i.value, 0, 99));
+  r.startOvr = start;
+  if (!ovrYears(r).length) { r.ovr = start; r.startOvr = null; }
+  const ok = save(); render(); $("#ovrDialog").close(); if (ok) toast("Saved overalls");
+});
 
 /* ---------- entering stats ---------- */
 const sf = $("#statForm"), S = sf.elements;
@@ -104,7 +168,7 @@ function gameHint(r) {
 }
 function blankGame(r) {
   const latest = [...data.games].sort(gameOrder).at(-1);
-  const season = picked ?? Math.max(latest?.season ?? 0, r.classYear ?? 0) ?? 0;
+  const season = picked ?? Math.max(latest?.season ?? 0, r?.classYear ?? 0);
   const weeks = data.games.filter(g => g.season === (season || data.program.season) && g.type === GAME_TYPES[0] && g.week != null).map(g => g.week);
   return { season: season || data.program.season, week: weeks.length ? Math.min(30, Math.max(...weeks) + 1) : 1, type: GAME_TYPES[0], opp: "", site: "home" };
 }
@@ -112,7 +176,7 @@ function openGame(id, fresh) {
   const r = route(), line = r.games.find(l => l.game === id);
   mode = { kind: "game", game: line ? id : null };
   sf.reset();
-  const others = data.games.filter(g => !r.games.some(l => l.game === g.id) && gameTeammates(g.id, r));
+  const others = data.games.filter(g => !r.games.some(l => l.game === g.id));
   $("#gamePick").hidden = !!line || !others.length;
   S.gameId.innerHTML = `<option value="">New game</option>` + [...others].sort((a, b) => gameOrder(b, a)).map(g => `<option value="${esc(g.id)}">${g.season} ${esc(when(g))} ${esc(versus(g))}${g.us != null && g.them != null ? ", " + score(g) : ""}</option>`).join("") + (line ? `<option value="${esc(id)}"></option>` : "");
   // After logging a game for one recruit, the next recruit most likely played in it too.
@@ -145,7 +209,7 @@ function openStat(title, saveText, canDelete) {
   if (!isGame) $("#gamePick").hidden = true;
   $("#statTitle").textContent = title; $("#statSave").textContent = saveText;
   $("#statMore").hidden = !isGame || canDelete; $("#statDelete").hidden = !canDelete;
-  $("#statDelete").textContent = isGame ? "Remove game" : "Remove totals";
+  $("#statDelete").textContent = isGame ? "Remove from this game" : "Remove totals";
   statError();
   const d = $("#statDialog");
   if (!d.open) d.showModal();
@@ -157,19 +221,20 @@ function statError(msg, field) {
   if (field) { field.setAttribute("aria-invalid", "true"); const d = field.closest("details"); if (d) d.open = true; field.focus(); }
   return false;
 }
+const inputProblem = (i, name) => i.validity.rangeUnderflow ? `${name} can’t be below ${i.min}.` : i.validity.rangeOverflow ? `${name} can’t be above ${i.max}.` : i.validity.stepMismatch && i.step === "0.5" ? `${name} can be a whole number or end in .5.` : `${name} needs to be a whole number.`;
+const MADE_OF = [["pCmp", "pAtt", "Completions can’t be higher than attempts."], ["pTD", "pCmp", "Passing TDs can’t be higher than completions."], ["kFgm", "kFga", "Field goals made can’t be higher than field goals tried."], ["kXpm", "kXpa", "Extra points made can’t be higher than extra points tried."]];
 function checkStats() {
   const isGame = mode.kind === "game";
   for (const i of $$("input[type=number]", sf)) {
     if (i.closest("[hidden]")) continue;
     if (!i.checkValidity()) {
-      const name = i.closest("label").firstChild.textContent;
-      return statError(i.validity.rangeUnderflow ? `${name} can’t be below ${i.min}.` : i.validity.rangeOverflow ? `${name} can’t be above ${i.max}.` : i.validity.stepMismatch && i.step === "0.5" ? `${name} can be a whole number or end in .5.` : `${name} needs to be a whole number.`, i);
+      return statError(inputProblem(i, i.closest("label").firstChild.textContent), i);
     }
   }
   const season = isGame ? S.season : S.tSeason;
   if (!season.value) return statError("Enter the season.", season);
   if (isGame && !S.opp.value.trim()) return statError("Enter the opponent.", S.opp);
-  for (const [a, b, msg] of [["pCmp", "pAtt", "Completions can’t be higher than attempts."], ["pTD", "pCmp", "Passing TDs can’t be higher than completions."], ["kFgm", "kFga", "Field goals made can’t be higher than field goals tried."], ["kXpm", "kXpa", "Extra points made can’t be higher than extra points tried."]])
+  for (const [a, b, msg] of MADE_OF)
     if (+S[a].value > +S[b].value) return statError(msg, S[a]);
   return true;
 }
@@ -187,6 +252,7 @@ sf.addEventListener("submit", e => {
   e.preventDefault();
   if (!checkStats()) return;
   const r = route(), stats = cleanStats(Object.fromEntries(Object.keys(STATS).map(k => [k, S[k].value])));
+  const book = recordBook();
   let msg;
   if (mode.kind === "game") {
     const g = cleanGame({ id: S.gameId.value, season: S.season.value, week: S.week.value, type: S.type.value, opp: S.opp.value, site: S.site.value, us: S.us.value, them: S.them.value });
@@ -211,8 +277,18 @@ sf.addEventListener("submit", e => {
   }
   const ok = save(); render();
   if (e.submitter?.value === "more") openGame("", true); else $("#statDialog").close();
-  if (ok) toast(msg);
+  if (ok) announce(book, msg, e.submitter?.value === "more");
 });
+// Say what was saved, and call out any record it broke.
+function announce(before, msg, quiet) {
+  const broke = brokenRecords(before, recordBook());
+  if (!broke.length) return toast(msg);
+  const title = broke.length === 1 ? "New program record" : `${broke.length} new program records`;
+  if (quiet) return toast(`${msg}. ${title}.`);
+  $("#recTitle").textContent = title;
+  $("#recList").innerHTML = broke.map(b => `<li><span>${esc(fullName(b.now.r))}</span><b>${whole(b.now.v)}</b><small>${b.level ? `${b.level} ${b.label.replace(/^[A-Z]/, c => c.toLowerCase())}` : b.label}. Was ${whole(b.was.v)} by ${esc(fullName(b.was.r))}.</small></li>`).join("");
+  $("#recordDialog").showModal();
+}
 S.gameId.addEventListener("change", () => { const r = route(); fillGame(gameById(S.gameId.value) || blankGame(r)); gameHint(r); });
 S.tSeason.addEventListener("input", () => totalsHint(route()));
 $("#statDelete").addEventListener("click", () => {
@@ -220,13 +296,15 @@ $("#statDelete").addEventListener("click", () => {
   if (mode.kind === "game") r.games = r.games.filter(l => l.game !== mode.game);
   else { delete r.seasons[mode.season].totals; delete r.seasons[mode.season].gp; }
   save(); $("#statDialog").close(); render();
-  toast(mode.kind === "game" ? "Removed game" : "Removed totals", () => undoTo(before));
+  toast(mode.kind === "game" ? `Removed ${fullName(r)} from that game` : "Removed totals", () => undoTo(before));
 });
 $("#playerView").addEventListener("click", e => {
-  const t = e.target.closest("[data-game], [data-season], [data-totals], [data-usegames], [data-home]");
+  const t = e.target.closest("[data-game], [data-season], [data-totals], [data-usegames], [data-status], [data-award], [data-ovr]");
   if (!t) return;
   const d = t.dataset;
-  if ("home" in d) { e.preventDefault(); go(""); }
+  if ("status" in d) openStatus();
+  else if ("award" in d) openAwards();
+  else if ("ovr" in d) openOvr();
   else if ("game" in d) openGame(d.game);
   else if ("totals" in d) openTotals(d.totals);
   else if (d.season) { picked = +d.season; render(); $(`button[data-season="${picked}"]`).focus(); }
@@ -236,5 +314,3 @@ $("#playerView").addEventListener("click", e => {
     save(); render(); toast("Now adding up the games", () => undoTo(before));
   }
 });
-$("#programName").tabIndex = -1;
-show();

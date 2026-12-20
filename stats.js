@@ -84,7 +84,11 @@ const HIGHS = {
 const LEADERS = [["Passing yards", s => s.pYds], ["Rushing yards", s => s.rYds], ["Receiving yards", s => s.cYds], ["Touchdowns scored", s => (s.rTD || 0) + (s.cTD || 0) + (s.dTD || 0) + (s.tKrTD || 0) + (s.tPrTD || 0)], ["Tackles", tackles], ["Sacks", s => s.dSck], ["Interceptions", s => s.dInt], ["Pancakes", s => s.bPan], ["Field goals", s => s.kFgm]];
 
 /* ---------- a recruit's numbers ---------- */
-const gameById = id => data.games.find(g => g.id === id);
+let gameIndex = { list: null, n: 0, map: null };
+function gameById(id) {
+  if (gameIndex.list !== data.games || gameIndex.n !== data.games.length) gameIndex = { list: data.games, n: data.games.length, map: new Map(data.games.map(g => [g.id, g])) };
+  return gameIndex.map.get(id);
+}
 const gameOrder = (a, b) => a.season - b.season || GAME_TYPES.indexOf(a.type) - GAME_TYPES.indexOf(b.type) || (a.week ?? 99) - (b.week ?? 99);
 const gameLog = (r, season) => r.games.map(l => ({ line: l, game: gameById(l.game) })).filter(x => x.game && (season == null || x.game.season === season)).sort((a, b) => gameOrder(a.game, b.game));
 const seasonsOf = r => [...new Set([...gameLog(r).map(x => x.game.season), ...Object.keys(r.seasons).filter(y => r.seasons[y].totals).map(Number)])].sort((a, b) => a - b);
@@ -104,4 +108,64 @@ function groupsFor(r, statList) {
   const used = g => statList.some(s => Object.keys(STAT_GROUPS[g].stats).some(k => s[k]));
   const main = POSITION_STATS[r.pos];
   return [...main, ...Object.keys(STAT_GROUPS).filter(g => !main.includes(g) && used(g))];
+}
+
+/* ---------- program-wide numbers ---------- */
+// Short column names for the whole-game entry screen
+const SHORT = { pCmp: "Cmp", pAtt: "Att", pYds: "Yds", pTD: "TD", pInt: "INT", pSck: "Sck", pLng: "Lng", rCar: "Car", rYds: "Yds", rTD: "TD", rLng: "Lng", rBtk: "BTk", rFum: "Fum", cRec: "Rec", cYds: "Yds", cTD: "TD", cLng: "Lng", cYac: "YAC", cDrp: "Drp", bPan: "Pan", bSck: "SkA", dSolo: "Solo", dAst: "Ast", dTfl: "TFL", dSck: "Sck", dInt: "INT", dIntY: "IntY", dPd: "PBU", dFF: "FF", dFR: "FR", dTD: "TD", dSaf: "Saf", kFgm: "FGM", kFga: "FGA", kLng: "Lng", kXpm: "XPM", kXpa: "XPA", uNum: "Punts", uYds: "Yds", uLng: "Lng", uIn: "In20", uTb: "TB", tKr: "KR", tKrY: "Yds", tKrTD: "TD", tPr: "PR", tPrY: "PR yds", tPrTD: "PR TD" };
+const key = k => s => s[k];
+// The record book. "long" records are one play, so they have no season or career version.
+const RECORDS = [
+  ["Passing", [["Passing yards", key("pYds")], ["Passing TDs", key("pTD")], ["Completions", key("pCmp")], ["Longest pass", key("pLng"), "long"]]],
+  ["Rushing", [["Rushing yards", key("rYds")], ["Rushing TDs", key("rTD")], ["Carries", key("rCar")], ["Longest run", key("rLng"), "long"]]],
+  ["Receiving", [["Receiving yards", key("cYds")], ["Receiving TDs", key("cTD")], ["Catches", key("cRec")], ["Longest catch", key("cLng"), "long"]]],
+  ["Blocking", [["Pancakes", key("bPan")]]],
+  ["Defense", [["Tackles", tackles], ["Tackles for loss", key("dTfl")], ["Sacks", key("dSck")], ["Interceptions", key("dInt")], ["Passes broken up", key("dPd")], ["Forced fumbles", key("dFF")], ["Defensive TDs", key("dTD")]]],
+  ["Kicking and punting", [["Field goals made", key("kFgm")], ["Longest field goal", key("kLng"), "long"], ["Punts inside the 20", key("uIn")], ["Longest punt", key("uLng"), "long"]]],
+  ["Returns", [["Kick return yards", key("tKrY")], ["Kick return TDs", key("tKrTD")], ["Punt return yards", key("tPrY")], ["Punt return TDs", key("tPrTD")]]],
+];
+function recordBook() {
+  const lines = data.recruits.flatMap(r => gameLog(r).map(x => ({ r, s: x.line.stats, game: x.game }))).sort((a, b) => gameOrder(a.game, b.game));
+  const seasons = data.recruits.flatMap(r => seasonsOf(r).map(y => ({ r, s: seasonStats(r, y).stats, year: y }))).sort((a, b) => a.year - b.year);
+  const careers = data.recruits.map(r => ({ r, s: careerStats(r).stats }));
+  const best = (list, f) => { let top = null; for (const x of list) { const v = f(x.s) || 0; if (v > 0 && (!top || v > top.v)) top = { ...x, v }; } return top; };
+  return RECORDS.map(([group, rows]) => [group, rows.map(([label, f, long]) => {
+    if (!long) return { label, game: best(lines, f), season: best(seasons, f), career: best(careers, f) };
+    const g = best(lines, f), s = best(seasons, f);
+    return { label, long: true, game: s && (!g || s.v > g.v) ? s : g };
+  })]);
+}
+// Records that changed hands. Adding to your own season or career record isn't news.
+function brokenRecords(before, after) {
+  const out = [];
+  if (data.games.length <= 5) return out; // the first few games would set a record every time
+  after.forEach(([, rows], i) => rows.forEach((row, j) => {
+    for (const level of ["game", "season", "career"]) {
+      const was = before[i][1][j][level], now = row[level];
+      if (was && now && now.v > was.v && (level === "game" || now.r.id !== was.r.id)) out.push({ label: row.label, level: row.long ? "" : { game: "Single-game", season: "Season", career: "Career" }[level], now, was });
+    }
+  }));
+  return out;
+}
+const programSeasons = () => [...new Set([...data.games.map(g => g.season), ...data.recruits.flatMap(seasonsOf), data.program.season])].sort((a, b) => b - a);
+const tally = games => ({ w: games.filter(g => g.us != null && g.them != null && g.us > g.them).length, l: games.filter(g => g.us != null && g.them != null && g.us < g.them).length });
+
+/* ---------- overall by season ---------- */
+const ovrYears = r => Object.keys(r.seasons).map(Number).filter(y => r.seasons[y].ovr != null).sort((a, b) => a - b);
+const growth = r => r.startOvr != null && r.ovr != null && ovrYears(r).length ? r.ovr - r.startOvr : null;
+const plus = n => n > 0 ? "+" + n : n < 0 ? "−" + -n : "0";
+function setOvr(r, y, v) {
+  if (v == null) { if (r.seasons[y]) r.seasons[y].ovr = null; }
+  else {
+    if (r.startOvr == null) r.startOvr = r.ovr; // what they were when you added them
+    (r.seasons[y] ||= { year: "" }).ovr = v;
+  }
+  const last = ovrYears(r).at(-1);
+  if (last) r.ovr = r.seasons[last].ovr;
+}
+// Change going into season y, from the season before it (or from signing)
+function jump(r, y) {
+  const now = r.seasons[y]?.ovr; if (now == null) return null;
+  const prev = ovrYears(r).filter(v => v < y).at(-1), from = prev ? r.seasons[prev].ovr : r.startOvr;
+  return from == null ? null : now - from;
 }

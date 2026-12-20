@@ -7,9 +7,10 @@
 <meta name="description" content="Track every recruit in your college football dynasty.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=2">
+<link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
+<nav class="topnav" aria-label="Main"><div class="wrap" id="nav"></div></nav>
 <div id="homeView">
 <header class="hero">
   <div class="wrap hero-grid">
@@ -18,6 +19,7 @@
       <p id="classLine" class="class-line"></p>
       <div class="hero-actions">
         <button class="btn btn-hero" id="addBtn" type="button">Add recruit</button>
+        <a class="btn btn-ghost" id="rosterBtn" href="#roster">Update roster</a>
         <button class="btn btn-ghost" id="programBtn" type="button">Edit program</button>
       </div>
     </div>
@@ -26,6 +28,7 @@
 </header>
 
 <main class="wrap">
+  <div class="callout reminder" id="reminder" hidden><span></span><div><button type="button" class="link" id="remindBackup">Download backup</button><button type="button" class="link" id="snooze">Remind me in a week</button></div></div>
   <dl class="totals" id="totals"></dl>
 
   <section class="leaders" id="leaders" aria-labelledby="leadTitle" hidden>
@@ -37,10 +40,12 @@
   <div class="layout">
     <section class="roster" aria-labelledby="rosterTitle">
       <div class="roster-head">
-        <h2 id="rosterTitle">Recruits</h2>
+        <h2 id="rosterTitle" class="sr">Recruits</h2>
+        <div class="tabs" id="tabs" role="group" aria-label="Current team or alumni"></div>
         <div class="view-switch" role="group" aria-label="View">
           <button type="button" data-view="cards">Jerseys</button>
           <button type="button" data-view="table">Table</button>
+          <button type="button" data-view="stats">Stats</button>
         </div>
       </div>
       <div class="filters" id="filters">
@@ -66,6 +71,7 @@
 </div>
 
 <div id="playerView" hidden></div>
+<div id="pageView" hidden></div>
 
 <footer class="wrap foot">
   <p>Your recruits are saved in this browser. Download a backup to keep them safe or move them to another device.</p>
@@ -162,10 +168,51 @@
   </form>
 </dialog>
 
+<dialog id="statusDialog" class="dlg" aria-labelledby="statusTitle">
+  <form id="statusForm" novalidate>
+    <div class="dlg-head"><h2 id="statusTitle"></h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+    <div class="dlg-body"><div class="fields">
+      <label class="f3">Status<select name="status"></select></label>
+      <label class="f3" data-for="drafted graduated transferred left">Year<input name="leftYear" type="number" min="2000" max="2100"></label>
+      <label class="f2" data-for="drafted">Round<input name="round" type="number" min="1" max="7"></label>
+      <label class="f2" data-for="drafted">Pick<input name="pick" type="number" min="1" max="300"></label>
+      <label class="f2" data-for="drafted">NFL team<input name="team" list="nfl" maxlength="40" autocomplete="off"><datalist id="nfl"></datalist></label>
+      <label class="f6" data-for="transferred">New school<input name="dest" list="schools" maxlength="40" autocomplete="off"></label>
+    </div><p class="hint" id="statusHint"></p></div>
+    <div class="dlg-foot"><button type="submit" class="btn btn-main">Save status</button></div>
+  </form>
+</dialog>
+
+<dialog id="awardDialog" class="dlg" aria-labelledby="awardTitle">
+  <form id="awardForm" novalidate>
+    <div class="dlg-head"><h2 id="awardTitle"></h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+    <div class="dlg-body"><div class="fields">
+      <label class="f4">Award<input name="award" list="awardNames" maxlength="50" autocomplete="off" placeholder="Pick one or type your own"><datalist id="awardNames"></datalist><span class="err" id="awardErr" hidden>Enter an award.</span></label>
+      <label class="f2">Season<input name="aSeason" type="number" min="2000" max="2100"></label>
+    </div><ul class="award-edit" id="awardEdit"></ul></div>
+    <div class="dlg-foot"><button type="submit" class="btn btn-main">Add award</button><button type="button" class="btn btn-line" data-close>Done</button></div>
+  </form>
+</dialog>
+
+<dialog id="ovrDialog" class="dlg" aria-labelledby="ovrTitle">
+  <form id="ovrForm" novalidate>
+    <div class="dlg-head"><h2 id="ovrTitle"></h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+    <div class="dlg-body"><div class="stat-grid" id="ovrFields"></div></div>
+    <div class="dlg-foot"><button type="submit" class="btn btn-main">Save overalls</button></div>
+  </form>
+</dialog>
+
+<dialog id="recordDialog" class="dlg" aria-labelledby="recTitle">
+  <div class="dlg-head"><h2 id="recTitle"></h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+  <div class="dlg-body"><ul class="highs" id="recList"></ul></div>
+  <div class="dlg-foot"><a class="btn btn-main" href="#records">Open the record book</a><button type="button" class="btn btn-line" data-close>Close</button></div>
+</dialog>
+
 <div class="toast" id="toast" role="status" hidden><span></span><button type="button" hidden>Undo</button></div>
-<script src="data.js?v=2"></script>
-<script src="stats.js?v=2"></script>
-<script src="app.js?v=2"></script>
-<script src="player.js?v=2"></script>
+<script src="data.js?v=3"></script>
+<script src="stats.js?v=3"></script>
+<script src="app.js?v=3"></script>
+<script src="player.js?v=3"></script>
+<script src="pages.js?v=3"></script>
 </body>
 </html>

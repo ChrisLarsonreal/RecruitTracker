@@ -9,7 +9,8 @@ Open `index.html` in a browser, or turn on GitHub Pages (Settings, Pages, deploy
 - `data.js`: positions, archetypes, states and school colors
 - `stats.js`: which stats each position tracks, and the season and career math
 - `app.js`: the home page, recruit form and saving
-- `player.js`: the player page and stat entry
+- `player.js`: the player page, status, awards, overalls and single-player stat entry
+- `pages.js`: navigation, season pages, record book, compare, update roster and logging a whole game
 
 A recruit's season is the sum of their games. If you type in season totals instead, those are used for that season and the logged games are kept but not added.
 Seasons add up to the career.
