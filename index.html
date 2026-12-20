@@ -7,7 +7,7 @@
 <meta name="description" content="Track every recruit in your college football dynasty.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=12">
+<link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
 <nav class="topnav" aria-label="Main"><div class="wrap" id="nav"></div><div class="subnav"><div class="wrap" id="subnav"></div></div></nav>
@@ -109,9 +109,11 @@
         <fieldset><legend>Background</legend><div class="fields">
           <label class="f3">Hometown<input name="city" autocomplete="off" maxlength="40"></label>
           <label class="f3">State<select name="state"></select></label>
-          <label class="f2">Recruiting class<input name="classYear" type="number" min="2000" max="2100"></label>
-          <label class="f2">Year in school<select name="year"></select></label>
           <label class="f2">Came from<select name="source"></select></label>
+          <label class="f2"><span id="yearLabel">Year in school</span><select name="year"></select></label>
+          <label class="f2"><span id="classLabel">Recruiting class</span><input name="classYear" type="number" min="2000" max="2100"></label>
+          <label class="f2" id="joinsWrap" hidden>Joins you in<input name="joins" type="number" min="2000" max="2100"></label>
+          <p class="hint f6" id="classHint"></p>
           <label class="f2">Height, feet<input name="ft" type="number" min="4" max="7"></label>
           <label class="f2">Height, inches<input name="inch" type="number" min="0" max="11"></label>
           <label class="f2">Weight, lbs<input name="weight" type="number" min="100" max="450"></label>
@@ -137,8 +139,10 @@
         <label class="f2">Type<select name="type"></select></label>
         <label class="f3">Opponent<input name="opp" list="schools" maxlength="32" autocomplete="off"></label>
         <label class="f3">Where<select name="site"><option value="home">Home</option><option value="away">Away</option><option value="neutral">Neutral site</option></select></label>
-        <label class="f3">Your score<input name="us" type="number" min="0" max="200" step="1"></label>
-        <label class="f3">Their score<input name="them" type="number" min="0" max="200" step="1"></label>
+        <label class="f3">Your team’s points<input name="us" type="number" min="0" max="200" step="1"></label>
+        <label class="f3">Opponent’s points<input name="them" type="number" min="0" max="200" step="1"></label>
+        <label class="f3">Your rank<input name="usRank" type="number" min="1" max="25" step="1" placeholder="Unranked"></label>
+        <label class="f3">Opponent’s rank<input name="themRank" type="number" min="1" max="25" step="1" placeholder="Unranked"></label>
       </div><p class="hint" id="gameHint"></p></fieldset>
       <fieldset id="seasonFields"><div class="fields">
         <label class="f3">Season<input name="tSeason" type="number" min="2000" max="2100" step="1"></label>
@@ -264,16 +268,17 @@
 </dialog>
 
 <div class="toast" id="toast" role="status" hidden><span></span><button type="button" hidden>Undo</button></div>
-<script src="data.js?v=12"></script>
-<script src="usmap.js?v=12"></script>
-<script src="stats.js?v=12"></script>
-<script src="app.js?v=12"></script>
-<script src="player.js?v=12"></script>
-<script src="dynasty.js?v=12"></script>
-<script src="report.js?v=12"></script>
-<script src="calendar.js?v=12"></script>
-<script src="offseason.js?v=12"></script>
-<script src="staff.js?v=12"></script>
-<script src="pages.js?v=12"></script>
+<script src="data.js?v=13"></script>
+<script src="usmap.js?v=13"></script>
+<script src="stats.js?v=13"></script>
+<script src="app.js?v=13"></script>
+<script src="player.js?v=13"></script>
+<script src="dynasty.js?v=13"></script>
+<script src="report.js?v=13"></script>
+<script src="calendar.js?v=13"></script>
+<script src="offseason.js?v=13"></script>
+<script src="goats.js?v=13"></script>
+<script src="staff.js?v=13"></script>
+<script src="pages.js?v=13"></script>
 </body>
 </html>

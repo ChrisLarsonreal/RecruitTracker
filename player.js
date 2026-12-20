@@ -2,7 +2,7 @@
 let picked = null; // season shown in the game log
 /* ---------- player page ---------- */
 const score = g => g.us == null || g.them == null ? "–" : `${g.us > g.them ? "W" : g.us < g.them ? "L" : "T"} ${g.us}–${g.them}`;
-const versus = g => `${{ home: "vs", away: "at", neutral: "vs" }[g.site]} ${g.opp}`;
+const versus = g => `${{ home: "vs", away: "at", neutral: "vs" }[g.site]} ${g.themRank ? `#${g.themRank} ` : ""}${g.opp}`;
 const when = g => g.type === GAME_TYPES[0] ? (g.week != null ? `Week ${g.week}` : "Regular season") : g.type;
 
 function statTable(groups, lead, rows, foot) {
@@ -20,11 +20,11 @@ function renderPlayer() {
   if (!years.includes(picked)) picked = years.at(-1) ?? null;
   const starHero = contrast("#ffc933", data.program.primary) >= 2 ? "#ffc933" : inkOn(data.program.primary);
   const where = r.state && r.state !== "INTL" ? [r.city, STATES[r.state]].filter(Boolean).join(", ") : home(r);
-  const facts = [["Development", r.dev], ["Scouting", r.gem], ["National rank", r.natRank && "#" + r.natRank], ["Position rank", r.posRank && `#${r.posRank} ${r.pos}`], ["Hometown", where], ["Height", r.ft && `${r.ft}'${r.inch ?? 0}"`], ["Weight", r.weight && `${r.weight} lbs`], ["Recruiting class", r.classYear], ["Year", r.year], ["Came from", r.source]].filter(x => x[1] != null && x[1] !== "");
+  const facts = [["Development", r.dev], ["Scouting", r.gem], ["National rank", r.natRank && "#" + r.natRank], ["Position rank", r.posRank && `#${r.posRank} ${r.pos}`], ["Hometown", where], ["Height", r.ft && `${r.ft}'${r.inch ?? 0}"`], ["Weight", r.weight && `${r.weight} lbs`], ["Recruiting class", r.classYear], ["Year", r.year], ["Came from", r.source], ["Joined you", college(r) && r.joins]].filter(x => x[1] != null && x[1] !== "" && x[1] !== false);
 
   let body;
   if (!years.length && onTeam(r) && !arrived(r)) {
-    body = `<div class="empty"><h2>Committed for ${r.classYear}</h2><p>${esc(r.first || r.last)} joins the team when you start the ${r.classYear} season. Then you can add games, and the site will ask for anything still missing, like their overall and number.</p></div>`;
+    body = `<div class="empty"><h2>Committed for ${joinYear(r)}</h2><p>${esc(r.first || r.last)} joins the team when you start the ${joinYear(r)} season. Then you can add games, and the site will ask for anything still missing, like their overall and number.</p></div>`;
   } else if (!years.length) {
     body = `<div class="empty"><h2>No stats yet</h2><p>Add a game and it counts toward ${esc(r.first || r.last)}’s season and career. If you’d rather not log every game, enter a whole season at once.</p><div class="sec-tools"><button type="button" class="btn btn-main" data-game="">Add game</button><button type="button" class="btn btn-line" data-totals="">Enter season totals</button></div></div>`;
   } else {
@@ -48,7 +48,7 @@ function renderPlayer() {
 
   $("#playerView").innerHTML = `<header class="hero player-hero" style="--star-hero:${starHero}"><div class="wrap hero-grid"><div class="hero-copy">
       <h1 id="playerName" tabindex="-1">${esc(fullName(r))}</h1>${stars(r.stars)}
-      <p class="class-line">${esc([r.pos + (r.arch ? " " + r.arch : ""), r.year, r.number && "#" + r.number, !arrived(r) && onTeam(r) && `arrives in ${r.classYear}`].filter(Boolean).join(", "))}${onTeam(r) ? "" : `<br><b>${esc(statusText(r))}</b>`}</p>
+      <p class="class-line">${esc([r.pos + (r.arch ? " " + r.arch : ""), r.year, r.number && "#" + r.number, !arrived(r) && onTeam(r) && `arrives in ${joinYear(r)}`].filter(Boolean).join(", "))}${onTeam(r) ? "" : `<br><b>${esc(statusText(r))}</b>`}</p>
       ${r.awards.length ? `<ul class="badges">${awardList(r).map(([n, y]) => `<li><b>${esc(n)}</b>${y.length ? " " + y.join(", ") : ""}</li>`).join("")}</ul>` : ""}
       <div class="hero-actions">${arrived(r) ? `<button type="button" class="btn btn-hero" data-game="">Add game</button>` : ""}<button type="button" class="btn btn-ghost" data-edit="${esc(r.id)}">Edit recruit</button><button type="button" class="btn btn-ghost" data-status>Change status</button><button type="button" class="btn btn-ghost" data-award>${r.awards.length ? "Awards" : "Add award"}</button><a class="btn btn-ghost" href="#compare/${encodeURIComponent(r.id)}">Compare</a>${years.length ? `<button type="button" class="btn btn-ghost" data-card>Player card</button>` : ""}</div>
     </div><div class="rack" aria-hidden="true"><div class="rod"></div><span class="hang">${jersey(r, { away: true })}</span></div></div></header>
@@ -56,6 +56,7 @@ function renderPlayer() {
     <div class="layout"><div>${body}</div><aside class="side">
       ${playerWatch(r)}
       ${highs.length ? `<section><h2>Best games</h2><ul class="highs">${highs.map(([l, b]) => `<li><span>${l}</span><b>${whole(b.v)}</b><small>${esc(versus(b.g))}, ${b.g.season}</small></li>`).join("")}</ul></section>` : ""}
+      ${worstSection(r)}
       <section><h2>Overall</h2>${overallList(r)}<button type="button" class="link" data-ovr>Update overall by season</button></section>
       ${verdictSection(r)}
       <section><h2>About</h2><dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>${r.notes ? `<p class="notes">${esc(r.notes)}</p>` : ""}<button type="button" class="link danger" data-del="${esc(r.id)}">Delete recruit</button></section></aside></div></main>`;
@@ -139,8 +140,8 @@ $("#awardEdit").addEventListener("click", e => {
   winner().awards.splice(+i, 1); save(); render(); paintAwards(); AF.award.focus();
 });
 function openOvr() {
-  const r = route(), now = Math.max(...programSeasons().filter(y => data.games.some(g => g.season === y)), r.classYear || 0, ...seasonsOf(r), ...ovrYears(r), data.clock.season);
-  const from = Math.min(r.classYear || now, now, ...seasonsOf(r), ...ovrYears(r));
+  const r = route(), now = Math.max(...programSeasons().filter(y => data.games.some(g => g.season === y)), joinYear(r) || 0, ...seasonsOf(r), ...ovrYears(r), data.clock.season);
+  const from = Math.min(joinYear(r) || now, now, ...seasonsOf(r), ...ovrYears(r));
   const end = Math.min(onTeam(r) ? now : Math.max(r.leftYear || 0, ...seasonsOf(r), ...ovrYears(r), from), from + 7);
   const box = (n, l, v) => `<label>${l}<input name="${n}" type="number" min="0" max="99" value="${v ?? ""}"></label>`;
   $("#ovrTitle").textContent = `Overall for ${fullName(r)}`;
@@ -170,7 +171,7 @@ function fillStats(r, values) {
   $("#statFields").innerHTML = main.map(block).join("") + `<details class="more" ${open ? "open" : ""}><summary>Stats from other positions</summary>${rest.map(block).join("")}</details>`;
 }
 function fillGame(g) {
-  for (const k of ["season", "week", "type", "opp", "site", "us", "them"]) S[k].value = g[k] ?? "";
+  for (const k of ["season", "week", "type", "opp", "site", "us", "them", "usRank", "themRank"]) S[k].value = g[k] ?? "";
 }
 const gameTeammates = (id, r) => data.recruits.filter(x => x !== r && x.games.some(l => l.game === id)).length;
 function gameHint(r) {
@@ -178,7 +179,7 @@ function gameHint(r) {
   $("#gameHint").textContent = n ? `${n} other ${n === 1 ? "recruit has" : "recruits have"} stats in this game. Changing the details here changes them for everyone.` : "";
 }
 function blankGame(r) {
-  const { season: now, stage } = data.clock, season = picked ?? Math.max(now, r?.classYear ?? 0), slot = stageOf(stage).slot;
+  const { season: now, stage } = data.clock, season = picked ?? Math.max(now, r ? joinYear(r) ?? 0 : 0), slot = stageOf(stage).slot;
   if (season === now && slot && !stageGame()) return { season, week: slot.week, type: slot.type, opp: "", site: slot.type === GAME_TYPES[0] ? "home" : "neutral" };
   const weeks = data.games.filter(g => g.season === season && g.type === GAME_TYPES[0] && g.week != null).map(g => g.week);
   return { season, week: weeks.length ? Math.min(30, Math.max(...weeks) + 1) : 1, type: GAME_TYPES[0], opp: "", site: "home" };
@@ -203,7 +204,7 @@ function openTotals(y) {
   const r = route(), saved = y && r.seasons[y]?.totals;
   mode = { kind: "season", season: saved ? +y : null };
   sf.reset();
-  S.tSeason.value = y || (seasonsOf(r).length ? Math.min(2100, seasonsOf(r).at(-1) + 1) : Math.max(r.classYear || 0, data.clock.season));
+  S.tSeason.value = y || (seasonsOf(r).length ? Math.min(2100, seasonsOf(r).at(-1) + 1) : Math.max(joinYear(r) || 0, data.clock.season));
   S.tSeason.readOnly = !!saved;
   S.gp.value = saved ? r.seasons[y].gp || "" : "";
   fillStats(r, saved || {});
@@ -266,12 +267,12 @@ sf.addEventListener("submit", e => {
   const book = snapshotMarks();
   let msg;
   if (mode.kind === "game") {
-    const g = cleanGame({ id: S.gameId.value, season: S.season.value, week: S.week.value, type: S.type.value, opp: S.opp.value, site: S.site.value, us: S.us.value, them: S.them.value });
+    const g = cleanGame({ id: S.gameId.value, season: S.season.value, week: S.week.value, type: S.type.value, opp: S.opp.value, site: S.site.value, us: S.us.value, them: S.them.value, usRank: S.usRank.value, themRank: S.themRank.value });
     // Same season, week, type and opponent as a game already logged means it is that game.
     const same = data.games.find(x => x.id !== g.id && x.season === g.season && x.week === g.week && x.type === g.type && x.opp.toLowerCase() === g.opp.toLowerCase());
     if (same) {
       if (r.games.some(l => l.game === same.id)) return statError(`${fullName(r)} already has stats for ${when(same)} ${versus(same)}. Edit that game instead.`, S.opp);
-      if (!S.gameId.value) { g.id = same.id; g.us ??= same.us; g.them ??= same.them; }
+      if (!S.gameId.value) { g.id = same.id; g.us ??= same.us; g.them ??= same.them; g.usRank ??= same.usRank; g.themRank ??= same.themRank; }
     }
     const old = gameById(g.id);
     if (old) Object.assign(old, g); else data.games.push(g);

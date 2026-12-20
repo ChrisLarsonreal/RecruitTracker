@@ -2,7 +2,9 @@
 /* ---------- where you are in the season ---------- */
 const stageOf = k => STAGES.find(s => s.k === k);
 const nextStage = () => STAGES[STAGES.findIndex(s => s.k === data.clock.stage) + 1];
-const arrived = (r, y = data.clock.season) => !r.classYear || r.classYear <= y;
+const arrived = (r, y = data.clock.season) => !joinYear(r) || joinYear(r) <= y;
+// Transfers on their way: in school somewhere else this season, with you the next
+const incoming = (r, y = data.clock.season) => onTeam(r) && college(r) && joinYear(r) === y + 1;
 // The game that belongs to a week. Bowls and playoff games go by their week number.
 function stageGame(k = data.clock.stage) {
   const slot = stageOf(k).slot, reg = GAME_TYPES[0], conf = GAME_TYPES[1];
@@ -41,7 +43,7 @@ function weekChecks() {
   }
   if (stage === "b4" || stage === "off") {
     if ((here.length || staffNow().length) && !staffAwards(y).length && !data.recruits.some(r => r.awards.some(a => a.season === y))) out.push({ text: `No ${y} awards added. You can add them when you start the next year.` });
-    const cls = data.recruits.filter(r => r.classYear === y + 1).length;
+    const cls = data.recruits.filter(r => joinYear(r) === y + 1).length;
     if (!cls) out.push({ text: `Nobody is in your ${y + 1} class yet.`, acts: go("signing", "Add a class") });
   }
   return out;
@@ -57,7 +59,7 @@ function weekPanel() {
 
 function advance() {
   const n = nextStage();
-  if (!n) return data.recruits.some(r => onTeam(r) && arrived(r)) || staffNow().length ? goTo("newyear") : finishYear(null);
+  if (!n) return data.recruits.some(r => onTeam(r) && (arrived(r) || incoming(r))) || staffNow().length ? goTo("newyear") : finishYear(null);
   const before = JSON.stringify(data);
   data.clock.stage = n.k; save(); render();
   toast(`Now in ${data.clock.season}, ${n.l.toLowerCase()}`, () => undoTo(before));
@@ -83,18 +85,20 @@ document.addEventListener("click", e => {
 const yearIn = (r, y) => r.seasons[y]?.year || r.year;
 const redshirted = r => r.year.includes("RS") || Object.values(r.seasons).some(s => s.rs);
 function yearAfter(year, rs) { if (rs) return year + " (RS)"; const i = YEARS.indexOf(year) + 2; return i < YEARS.length ? YEARS[i] : null; }
+// A senior who transfers in must have a year left, so they come back as a redshirt senior.
+const nextYear = (r, cur, rs) => yearAfter(cur, rs) || (incoming(r) && !cur.includes("RS") ? cur + " (RS)" : cur);
 function newYearPage() {
-  const y = data.clock.season, list = data.recruits.filter(r => onTeam(r) && arrived(r)).sort((a, b) => YEARS.indexOf(yearIn(a, y)) - YEARS.indexOf(yearIn(b, y)) || SORTS.pos(a, b) || SORTS.name(a, b)), next = data.recruits.filter(r => onTeam(r) && r.classYear === y + 1).length;
+  const y = data.clock.season, list = data.recruits.filter(r => onTeam(r) && (arrived(r) || incoming(r))).sort((a, b) => incoming(a) - incoming(b) || YEARS.indexOf(yearIn(a, y)) - YEARS.indexOf(yearIn(b, y)) || SORTS.pos(a, b) || SORTS.name(a, b)), next = data.recruits.filter(r => onTeam(r) && joinYear(r) === y + 1 && !incoming(r)).length;
   const row = r => {
-    const cur = yearIn(r, y), n = esc(fullName(r)), used = cur.includes("RS") || redshirted(r), gp = seasonsOf(r).includes(y) ? seasonStats(r, y).gp : 0, done = yearAfter(cur) == null;
-    return `<tr data-rid="${esc(r.id)}"><th scope="row">${n} <small>${r.pos}${r.ovr != null ? `, ${r.ovr} overall` : ""}</small></th><td>${cur}</td><td class="n">${gp}</td>
+    const cur = yearIn(r, y), n = esc(fullName(r)), used = cur.includes("RS") || redshirted(r), gp = seasonsOf(r).includes(y) ? seasonStats(r, y).gp : 0, coming = incoming(r), done = !coming && yearAfter(cur) == null;
+    return `<tr data-rid="${esc(r.id)}"><th scope="row">${n} <small>${r.pos}${coming ? ", transferring in" : ""}${r.ovr != null ? `, ${r.ovr} overall` : ""}</small></th><td>${cur}</td><td class="n">${coming ? "–" : gp}</td>
       <td>${used ? `<span class="soft">Already used</span>` : `<label class="played"><input type="checkbox" name="rs"><span class="sr">Redshirted ${n}</span>${gp > 4 ? `<small>Over 4 games</small>` : ""}</label>`}</td>
-      <td><select name="status" aria-label="Status for ${n}">${Object.entries(STATUSES).map(([k, l]) => `<option value="${k}" ${k === (done ? "graduated" : "team") ? "selected" : ""}>${k === "team" ? "Staying" : l}</option>`).join("")}</select><span class="pick-row" hidden><input name="round" type="number" min="1" max="7" placeholder="Round" aria-label="Draft round for ${n}"><input name="pick" type="number" min="1" max="300" placeholder="Pick" aria-label="Draft pick for ${n}"><input name="nfl" list="nfl" maxlength="40" placeholder="NFL team" aria-label="NFL team for ${n}"></span></td>
+      <td><select name="status" aria-label="Status for ${n}">${Object.entries(STATUSES).map(([k, l]) => `<option value="${k}" ${k === (done ? "graduated" : "team") ? "selected" : ""}>${k === "team" ? (coming ? "Joining" : "Staying") : l}</option>`).join("")}</select><span class="pick-row" hidden><input name="round" type="number" min="1" max="7" placeholder="Round" aria-label="Draft round for ${n}"><input name="pick" type="number" min="1" max="300" placeholder="Pick" aria-label="Draft pick for ${n}"><input name="nfl" list="nfl" maxlength="40" placeholder="NFL team" aria-label="NFL team for ${n}"></span></td>
       <td class="next"></td></tr>`;
   };
   setTimeout(() => $$("#yearForm [data-rid]").forEach(paintNext));
   return subHero(`On to ${y + 1}`, list.length ? `Check off who redshirted in ${y}. Everyone else moves up a year, and seniors graduate.` : `Add any awards and staff changes, then start the season.`) + `<main class="wrap page"><form id="yearForm" novalidate>
-    ${list.length ? `<section class="sec"><h2>Your ${y} players</h2><div class="table-wrap entry" tabindex="0" role="region" aria-label="Players moving to ${y + 1}"><table class="pin"><thead><tr>${["Name", `${y}`, "Games", "Redshirted", "What’s next", `${y + 1}`].map((h, i) => `<th scope="col" class="plain${i === 2 ? " n" : ""}">${h}</th>`).join("")}</tr></thead><tbody>${list.map(row).join("")}</tbody></table></div>${next ? `<p class="hint year-note">Your ${y + 1} class of ${next} joins the team and keeps the year you gave them.</p>` : ""}</section>` : ""}
+    ${list.length ? `<section class="sec"><h2>Your ${y} players</h2><div class="table-wrap entry" tabindex="0" role="region" aria-label="Players moving to ${y + 1}"><table class="pin"><thead><tr>${["Name", `${y}`, "Games", "Redshirted", "What’s next", `${y + 1}`].map((h, i) => `<th scope="col" class="plain${i === 2 ? " n" : ""}">${h}</th>`).join("")}</tr></thead><tbody>${list.map(row).join("")}</tbody></table></div>${next ? `<p class="hint year-note">Your ${y + 1} class of ${next} joins the team and keeps the year you gave them. Transfers are in the list above.</p>` : ""}</section>` : ""}
     ${staffNow().length ? `<section class="sec"><h2>Coaching staff</h2><p class="hint">Did anyone leave? Uncheck them, then say where they went and who you hired.</p><div class="staff-rows">${staffNow().map(s => `<div class="staff-row" data-sid="${s.id}"><label class="played"><input type="checkbox" name="stays" checked><span>${esc(s.name)} <small>${ROLES[s.role]}</small></span></label><input name="hire" maxlength="50" autocomplete="off" placeholder="New ${ROLES[s.role].toLowerCase()}" aria-label="New ${ROLES[s.role].toLowerCase()}" hidden><div class="went" hidden>${jobInputs(s.name, "Where did they go?")}</div></div>`).join("")}</div></section>` : ""}
     ${data.staff.some(s => s.to) ? `<section class="sec"><h2>Past coaches</h2><p class="hint">Did any of them change jobs? Skip anyone who stayed put.</p><div class="staff-rows">${data.staff.filter(s => s.to).sort((a, b) => b.to - a.to).map(s => `<div class="staff-row past-row" data-pid="${s.id}"><span>${esc(s.name)} <small>${esc(jobNow(s))}</small></span><div class="went">${jobInputs(s.name, "Same as before")}</div></div>`).join("")}</div></section>` : ""}
     <section class="sec"><h2>${y} awards</h2><p class="hint">Add any your players or coaches won. Skip this if there weren’t any, or if you already added them.</p><div id="awardRows">${awardRow(y)}</div><button type="button" class="link" data-awardrow>Add another award</button></section>
@@ -104,7 +108,7 @@ const awardRow = y => `<div class="award-row"><select name="who" aria-label="Who
 function paintNext(tr) {
   const r = data.recruits.find(x => x.id === tr.dataset.rid), rs = !!$("[name=rs]", tr)?.checked, s = $("[name=status]", tr).value, cur = yearIn(r, data.clock.season);
   $(".pick-row", tr).hidden = s !== "drafted";
-  $(".next", tr).innerHTML = s === "team" ? `<b>${yearAfter(cur, rs) || cur}</b>` : `<span class="soft">Alumni</span>`;
+  $(".next", tr).innerHTML = s === "team" ? `<b>${nextYear(r, cur, rs)}</b>` : `<span class="soft">Alumni</span>`;
 }
 // form is null when there's nobody to move up
 function finishYear(form) {
@@ -121,21 +125,23 @@ function finishYear(form) {
     for (const d of $$(".staff-row[data-sid]", form)) if (!$("[name=stays]", d).checked) { const s = staffById(d.dataset.sid), name = $("[name=hire]", d).value.trim(); s.to = y; const j = readJob(d, y + 1); if (j) addJob(s, j); if (name) data.staff.push(cleanStaff({ role: s.role, name, from: y + 1 })); }
     for (const tr of $$("[data-rid]", form)) {
       const r = data.recruits.find(x => x.id === tr.dataset.rid), v = n => $(`[name=${n}]`, tr).value, rs = !!$("[name=rs]", tr)?.checked, cur = yearIn(r, y), s = v("status");
-      if (r.ovr != null && r.seasons[y]?.ovr == null) setOvr(r, y, r.ovr); // keep what they were this year
-      const was = (r.seasons[y] ||= { year: cur }); was.year ||= cur; if (rs) was.rs = true;
+      if (!incoming(r, y)) {
+        if (r.ovr != null && r.seasons[y]?.ovr == null) setOvr(r, y, r.ovr); // keep what they were this year
+        const was = (r.seasons[y] ||= { year: cur }); was.year ||= cur; if (rs) was.rs = true;
+      }
       if (s !== "team") { r.status = s; r.leftYear = y; r.year = cur; if (s === "drafted") r.draft = { round: num(v("round"), 1, 7), pick: num(v("pick"), 1, 300), team: v("nfl").trim() }; continue; }
-      r.year = yearAfter(cur, rs) || cur;
+      r.year = nextYear(r, cur, rs);
       (r.seasons[y + 1] ||= {}).year = r.year;
     }
   }
-  for (const r of data.recruits) if (onTeam(r) && r.classYear === y + 1) (r.seasons[y + 1] ||= {}).year ||= r.year;
+  for (const r of data.recruits) if (onTeam(r) && joinYear(r) === y + 1) (r.seasons[y + 1] ||= {}).year ||= r.year;
   data.clock = { season: y + 1, stage: "pre", byes: [] }; data.program.season = y + 2;
   data = cleanData(data); ui.tab = "team";
   const ok = save(); goTo("team");
-  const joined = data.recruits.filter(r => onTeam(r) && r.classYear === y + 1).length;
+  const joined = data.recruits.filter(r => onTeam(r) && joinYear(r) === y + 1).length;
   if (ok) toast(`Welcome to ${y + 1}${joined ? `. ${joined} ${joined === 1 ? "commit" : "commits"} joined the team` : ""}`, () => undoTo(before));
 }
-$("#pageView").addEventListener("change", e => { const tr = e.target.closest("#yearForm [data-rid]"); if (!tr) return; if (e.target.name === "rs" && e.target.checked) $("[name=status]", tr).value = "team"; else if (e.target.name === "rs" && yearAfter(yearIn(data.recruits.find(r => r.id === tr.dataset.rid), data.clock.season)) == null) $("[name=status]", tr).value = "graduated"; paintNext(tr); });
+$("#pageView").addEventListener("change", e => { const tr = e.target.closest("#yearForm [data-rid]"); if (!tr) return; if (e.target.name === "rs" && e.target.checked) $("[name=status]", tr).value = "team"; else if (e.target.name === "rs" && !incoming(data.recruits.find(r => r.id === tr.dataset.rid)) && yearAfter(yearIn(data.recruits.find(r => r.id === tr.dataset.rid), data.clock.season)) == null) $("[name=status]", tr).value = "graduated"; paintNext(tr); });
 $("#pageView").addEventListener("change", e => {
   if (e.target.name === "stays") { const i = $("[name=hire]", e.target.closest(".staff-row")); i.hidden = $(".went", e.target.closest(".staff-row")).hidden = e.target.checked; if (!i.hidden) $("[name=jobRole]", e.target.closest(".staff-row")).focus(); }
   else if (e.target.name === "who" && e.target.closest(".award-row")) $("[name=what]", e.target.closest(".award-row")).setAttribute("list", e.target.value.startsWith("s:") ? "coachAwards" : "awardNames");

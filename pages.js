@@ -17,6 +17,7 @@ function page() {
   if (h[0] === "newyear" && (data.recruits.length || data.staff.length)) return { name: "newyear" };
   if (h[0] === "signing") return { name: "signing", here: h[1] === "here" };
   if (h[0] === "needs") return { name: "needs" };
+  if (h[0] === "goats") return { name: "goats" };
   if (h[0] === "coaches") return { name: "coaches" };
   if (h[0] === "staff") return { name: "staff" };
   if (h[0] === "trophies") return { name: "trophies" };
@@ -45,7 +46,7 @@ addEventListener("popstate", moved);
 function renderNav() {
   const n = page().name, link = (h, l, on) => `<a href="#${h}" ${on ? 'aria-current="page"' : ""}>${l}</a>`;
   // Four sections, each with its own pages on a second row.
-  const sections = [["Team", [["team", "Recruits", ["home", "player"]], ["roster", "Update roster", ["roster"]], ["staff", "Staff", ["staff"]], ["compare", "Compare", ["compare"]]]], ["Recruiting", [["needs", "Roster needs", ["needs"]], ["signing", "Add a class", ["signing"]], ["classes", "Report card", ["classes"]]]], ["Season", [["season/" + data.clock.season, "Games", ["season", "game", "newyear"]], ["opponents", "Opponents", ["opponents"]]]], ["History", [["trophies", "Trophy case", ["trophies"]], ["records", "Records", ["records"]], ["coaches", "Past coaches", ["coaches"]]]]];
+  const sections = [["Team", [["team", "Recruits", ["home", "player"]], ["roster", "Update roster", ["roster"]], ["staff", "Staff", ["staff"]], ["compare", "Compare", ["compare"]]]], ["Recruiting", [["needs", "Roster needs", ["needs"]], ["signing", "Add a class", ["signing"]], ["classes", "Report card", ["classes"]]]], ["Season", [["season/" + data.clock.season, "Games", ["season", "game", "newyear"]], ["opponents", "Opponents", ["opponents"]]]], ["History", [["trophies", "Trophy case", ["trophies"]], ["goats", "GOATs", ["goats"]], ["records", "Records", ["records"]], ["coaches", "Past coaches", ["coaches"]]]]];
   const cur = sections.find(s => s[1].some(p => p[2].includes(n)));
   $("#nav").innerHTML = `${link("", "Dynasties").replace("<a ", '<a class="sw" ')}<div class="nav-main">${sections.map(s => link(s[1][0][0], s[0], s === cur)).join("")}</div>${link("game/new", "Log a game", n === "game").replace("<a ", '<a class="log" ')}`;
   $("#subnav").innerHTML = cur ? cur[1].filter(p => p[0] !== "roster" || data.recruits.length).map(p => link(p[0], p[1], p[2].includes(n))).join("") : "";
@@ -53,7 +54,7 @@ function renderNav() {
 const subHero = (title, text, actions = "") => `<header class="hero sub"><div class="wrap hero-copy"><h1 tabindex="-1">${title}</h1>${text ? `<p class="class-line">${text}</p>` : ""}${actions ? `<div class="hero-actions">${actions}</div>` : ""}</div></header>`;
 function renderPage(p) {
   const el = $("#pageView");
-  el.innerHTML = { start: startPage, staff: staffPage, coaches: coachesPage, newyear: newYearPage, signing: signingPage, needs: needsPage, trophies: trophyPage, classes: classesPage, opponents: opponentsPage, season: seasonPage, records: recordsPage, compare: comparePage, game: gamePage, roster: rosterPage }[p.name](p);
+  el.innerHTML = { start: startPage, staff: staffPage, goats: goatsPage, coaches: coachesPage, newyear: newYearPage, signing: signingPage, needs: needsPage, trophies: trophyPage, classes: classesPage, opponents: opponentsPage, season: seasonPage, records: recordsPage, compare: comparePage, game: gamePage, roster: rosterPage }[p.name](p);
   document.title = p.name === "start" ? "Recruit Tracker" : `${$("h1", el).textContent} | ${data.program.name || "Recruit Tracker"}`;
 }
 
@@ -65,7 +66,7 @@ function seasonPage({ season: y }) {
   const boards = leaderBoards(data.recruits, y);
   const awards = data.recruits.flatMap(r => r.awards.filter(a => a.season === y).map(a => [a.name, r])).sort((a, b) => (AWARDS.indexOf(a[0]) + 1 || 99) - (AWARDS.indexOf(b[0]) + 1 || 99));
   const improved = data.recruits.map(r => [r, jump(r, y)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const cls = data.recruits.filter(r => r.classYear === y), drafted = data.recruits.filter(r => r.status === "drafted" && r.leftYear === y).sort((a, b) => (a.draft.round ?? 9) - (b.draft.round ?? 9) || (a.draft.pick ?? 999) - (b.draft.pick ?? 999));
+  const cls = data.recruits.filter(r => joinYear(r) === y), drafted = data.recruits.filter(r => r.status === "drafted" && r.leftYear === y).sort((a, b) => (a.draft.round ?? 9) - (b.draft.round ?? 9) || (a.draft.pick ?? 999) - (b.draft.pick ?? 999));
   const people = (title, rows) => rows.length ? `<section><h2>${title}</h2><ul class="highs">${rows.join("")}</ul></section>` : "";
   const li = (r, b, small) => `<li><a class="link" href="${playerLink(r)}">${esc(fullName(r))}</a><b>${b}</b>${small ? `<small>${small}</small>` : ""}</li>`;
   const side = people("Awards", [...staffAwards(y).map(a => `<li><a class="link" href="#${a.s.to ? "coaches" : "staff"}">${esc(a.s.name)}</a><b></b><small>${esc(a.name)}</small></li>`), ...awards.map(([n, r]) => li(r, "", esc(n)))]) + people("Most improved", improved.map(([r, n]) => li(r, plus(n), `${esc(r.pos)}, now ${r.seasons[y].ovr} overall`))) + people("Drafted", drafted.map(r => li(r, "", esc(statusText(r).replace(/^Drafted \d+,? ?/, "") || r.pos)))) + people(`${y} class`, [...cls].sort(SORTS.stars).slice(0, 8).map(r => li(r, stars(r.stars), esc([r.pos, r.arch].filter(Boolean).join(" ")))));
@@ -73,9 +74,9 @@ function seasonPage({ season: y }) {
     `<main class="wrap">
     ${y === data.clock.season ? weekPanel() : ""}
     <div class="sec-tools season-pick"><label>Season<select id="seasonPick">${[...new Set([...programSeasons(), y])].sort((a, b) => b - a).map(v => `<option ${v === y ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>
-    ${scored.length ? `<dl class="totals">${[["Record", `${w}–${l}`], ["Points per game", avgOf("us")], ["Points allowed per game", avgOf("them")], ["Home record", (t => `${t.w}–${t.l}`)(tally(games.filter(g => g.site === "home")))], ["Away record", (t => `${t.w}–${t.l}`)(tally(games.filter(g => g.site === "away")))]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}
+    ${scored.length ? `<dl class="totals">${[["Record", `${w}–${l}`], ["Points per game", avgOf("us")], ["Points allowed per game", avgOf("them")], ["Home record", (t => `${t.w}–${t.l}`)(tally(games.filter(g => g.site === "home")))], ["Away record", (t => `${t.w}–${t.l}`)(tally(games.filter(g => g.site === "away")))], ...(games.some(g => g.themRank) ? [["Against ranked teams", (t => `${t.w}–${t.l}`)(tally(games.filter(g => g.themRank)))]] : [])].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}
     <div class="layout${side ? "" : " solo"}"><div>
-      <section class="sec"><div class="sec-head"><h2>Games</h2></div>${games.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="${y} games"><table class="pin"><thead><tr>${["Game", "Week", "Result", "Top performer", "Recruits"].map((h, i) => `<th scope="col" class="plain${i === 4 ? " n" : ""}">${h}</th>`).join("")}<th scope="col" class="plain"><span class="sr">Edit</span></th></tr></thead><tbody>${games.map(g => `<tr data-go="game/${encodeURIComponent(g.id)}"><th scope="row"><a class="link" href="#opponents/${encodeURIComponent(g.opp)}">${esc(versus(g))}</a></th><td class="soft">${esc(when(g))}</td><td class="${g.us > g.them ? "win" : "loss"}">${score(g)}</td><td>${star(g)}</td><td class="n">${(lines[g.id] || []).length}</td><td class="n"><a class="link" href="#game/${encodeURIComponent(g.id)}" aria-label="Edit ${esc(versus(g))}">Edit</a></td></tr>`).join("")}</tbody></table></div>` : `<p class="hint">Log a game and your schedule, record and top performers show up here.</p>`}</section>
+      <section class="sec"><div class="sec-head"><h2>Games</h2></div>${games.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="${y} games"><table class="pin"><thead><tr>${["Game", "Week", "Result", "Top performer", "Recruits"].map((h, i) => `<th scope="col" class="plain${i === 4 ? " n" : ""}">${h}</th>`).join("")}<th scope="col" class="plain"><span class="sr">Edit</span></th></tr></thead><tbody>${games.map(g => `<tr data-go="game/${encodeURIComponent(g.id)}"><th scope="row"><a class="link" href="#opponents/${encodeURIComponent(g.opp)}">${esc(versus(g))}</a>${g.usRank ? `<small>You were #${g.usRank}</small>` : ""}</th><td class="soft">${esc(when(g))}</td><td class="${g.us > g.them ? "win" : "loss"}">${score(g)}</td><td>${star(g)}</td><td class="n">${(lines[g.id] || []).length}</td><td class="n"><a class="link" href="#game/${encodeURIComponent(g.id)}" aria-label="Edit ${esc(versus(g))}">Edit</a></td></tr>`).join("")}</tbody></table></div>` : `<p class="hint">Log a game and your schedule, record and top performers show up here.</p>`}</section>
       ${boards ? `<section class="sec"><div class="sec-head"><h2>Season leaders</h2></div><div class="boards">${boards}</div></section>` : ""}
     </div>${side ? `<aside class="side">${side}</aside>` : ""}</div></main>`;
 }
@@ -137,7 +138,7 @@ function saveRoster(f) {
 
 /* ---------- log a whole game ---------- */
 let entry = null; // { id, f: game details, rows: { recruitId: { on, s } }, extra: { section: [groups] }, all, restored }
-const gameFields = ["season", "week", "type", "opp", "site", "us", "them"];
+const gameFields = ["season", "week", "type", "opp", "site", "us", "them", "usRank", "themRank"];
 function startEntry(p) {
   try {
     const d = JSON.parse(localStorage.getItem(KEY + ".draft"));
@@ -156,7 +157,7 @@ const twin = () => data.games.find(g => g.id !== entry.id && g.season === +entry
 function gamePage(p) {
   if (!entry || entry.id !== p.id) entry = startEntry(p);
   const { f, rows } = entry, isNew = entry.id === "new", y = +f.season;
-  const list = data.recruits.filter(r => rows[r.id]?.on || entry.all || onTeam(r) && (!r.classYear || r.classYear <= y));
+  const list = data.recruits.filter(r => rows[r.id]?.on || entry.all || onTeam(r) && arrived(r, y));
   const hidden = data.recruits.length - list.length;
   const input = (n, l, c, attrs) => `<label class="${c}">${l}<input name="${n}" ${attrs} value="${esc(f[n] ?? "")}"></label>`;
   const sections = ENTRY_GROUPS.map(([title, pos]) => {
@@ -174,7 +175,7 @@ function gamePage(p) {
     ${entry.restored ? `<div class="callout"><span>This is the entry you hadn’t saved yet.</span><button type="button" class="link" data-fresh>${isNew ? "Start over" : "Go back to the saved game"}</button></div>` : ""}
     <div class="fields game-details">${input("season", "Season", "", 'type="number" min="2000" max="2100"')}${input("week", "Week", "", 'type="number" min="0" max="30"')}
       <label>Type<select name="type">${GAME_TYPES.map(t => `<option ${t === f.type ? "selected" : ""}>${t}</option>`).join("")}</select></label>${input("opp", "Opponent", "", 'list="schools" maxlength="32" autocomplete="off"')}
-      <label>Where<select name="site">${[["home", "Home"], ["away", "Away"], ["neutral", "Neutral site"]].map(([k, l]) => `<option value="${k}" ${k === f.site ? "selected" : ""}>${l}</option>`).join("")}</select></label>${input("us", "Your team’s points", "", 'type="number" min="0" max="200"')}${input("them", "Opponent’s points", "", 'type="number" min="0" max="200"')}</div>
+      <label>Where<select name="site">${[["home", "Home"], ["away", "Away"], ["neutral", "Neutral site"]].map(([k, l]) => `<option value="${k}" ${k === f.site ? "selected" : ""}>${l}</option>`).join("")}</select></label>${input("us", "Your team’s points", "", 'type="number" min="0" max="200"')}${input("them", "Opponent’s points", "", 'type="number" min="0" max="200"')}${input("usRank", "Your rank", "", 'type="number" min="1" max="25" placeholder="Unranked"')}${input("themRank", "Opponent’s rank", "", 'type="number" min="1" max="25" placeholder="Unranked"')}</div>
     <p class="hint" id="twin"></p>
     ${sections || `<p class="hint">${data.recruits.some(onTeam) ? `Your recruits haven’t arrived yet, so there are no stats to enter for ${y}.` : `You have nobody to track in ${y} yet.`} You can still save the score. To track players who were already on the team, <a class="link" href="#signing/here">add them here</a>. Your entry will be waiting when you come back.</p>`}
     ${hidden && !entry.all && sections ? `<p class="hint">${hidden} ${hidden === 1 ? "recruit isn’t" : "recruits aren’t"} shown because they’ve left or haven’t arrived yet. <button type="button" class="link" data-showall>Show everyone</button></p>` : ""}

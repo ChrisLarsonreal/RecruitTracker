@@ -15,6 +15,7 @@ const defaults = () => ({
   version: 1,
   program: { name: "", label: "", primary: "#0f4d3a", secondary: "#f2b705", season: FIRST_SEASON + 1 }, // season here is the class being recruited
   clock: { season: FIRST_SEASON, stage: "pre", byes: [] },
+  goats: {}, // your own picks on the GOATs page
   targets: {}, // how many players you want at each spot
   staff: [], // head coach and coordinators, past and present
   recruits: [],
@@ -40,6 +41,7 @@ function cleanRecruit(r) {
     dev: str(r.dev, 12), gem: str(r.gem, 8),
     city: str(r.city, 40), state: STATES[r.state] || r.state === "INTL" ? r.state : "",
     classYear: r.source === HERE ? null : num(r.classYear, 2000, 2100), year: YEARS.includes(r.year) ? r.year : "Freshman",
+    joins: COLLEGE.includes(r.source) ? num(r.joins, 2000, 2100) : null, // first season with you, for transfers
     source: str(r.source, 20) || "High school",
     ft: num(r.ft, 4, 7), inch: num(r.inch, 0, 11), weight: num(r.weight, 100, 450),
     notes: str(r.notes, 600),
@@ -75,6 +77,7 @@ const cleanGame = g => ({
   id: str(g.id, 60) || newId(), season: num(g.season, 2000, 2100) || new Date().getFullYear(), week: num(g.week, 0, 30),
   type: GAME_TYPES.includes(g.type) ? g.type : GAME_TYPES[0], opp: str(g.opp, 32) || "Opponent",
   site: ["home", "away", "neutral"].includes(g.site) ? g.site : "home", us: num(g.us, 0, 200), them: num(g.them, 0, 200),
+  usRank: num(g.usRank, 1, 25), themRank: num(g.themRank, 1, 25), // rankings at kickoff
 });
 const cleanStaff = s => ({
   id: typeof s.id === "string" && /^[\w-]{1,60}$/.test(s.id) ? s.id : newId(), role: ROLES[s.role] ? s.role : "HC", name: str(s.name, 50), from: num(s.from, 2000, 2100) || FIRST_SEASON, to: num(s.to, 2000, 2100),
@@ -88,6 +91,21 @@ function cleanClock(c, games, cls) {
   const season = Math.max(...games.map(g => g.season)), now = games.filter(g => g.season === season), last = Math.max(0, ...now.filter(g => g.type === GAME_TYPES[0]).map(g => g.week ?? 0));
   return { season, stage: now.some(g => g.type !== GAME_TYPES[0]) ? "b4" : "w" + Math.min(14, last + 1), byes: [] };
 }
+const college = r => COLLEGE.includes(r.source);
+// The season someone joins you. High schoolers join with their class, and null means they were here first.
+const joinYear = r => r.source === HERE ? null : college(r) ? r.joins ?? r.classYear : r.classYear;
+// The high school class of someone who is this year in school during this season
+function classFor(year, season) { const i = Math.max(0, YEARS.indexOf(year)); return season - Math.floor(i / 2) - i % 2; }
+const nextJoin = clock => clock.season + (clock.stage === "pre" ? 0 : 1);
+// Transfers saved before the site knew when they joined
+function fixTransfer(r, clock, games) {
+  if (!college(r) || r.joins) return;
+  const seen = [...Object.keys(r.seasons).map(Number), ...r.games.map(l => games.find(g => g.id === l.game)?.season).filter(Boolean)];
+  if (seen.length) r.joins = Math.min(...seen);
+  else if (r.status !== "team") r.joins = r.leftYear || r.classYear || clock.season;
+  else if (r.classYear > clock.season) { r.joins = r.classYear; r.classYear = classFor(r.year, clock.season); }
+  else r.joins = nextJoin(clock);
+}
 function cleanData(d) {
   const base = defaults(), p = d.program || {}, seen = new Set();
   const recruits = d.recruits.filter(r => r && typeof r === "object").map(cleanRecruit).map(r => { if (seen.has(r.id)) r.id = newId(); seen.add(r.id); return r; });
@@ -95,13 +113,14 @@ function cleanData(d) {
   const games = (Array.isArray(d.games) ? d.games : []).filter(g => g && typeof g === "object").map(cleanGame).filter(g => !ids.has(g.id) && ids.add(g.id));
   const clock = cleanClock(d.clock, games, num(p.season, 2000, 2100) || base.program.season);
   const known = new Set(games.map(g => g.id));
-  for (const r of recruits) { const once = new Set(); r.games = r.games.filter(l => known.has(l.game) && !once.has(l.game) && once.add(l.game)); }
+  for (const r of recruits) { const once = new Set(); r.games = r.games.filter(l => known.has(l.game) && !once.has(l.game) && once.add(l.game)); fixTransfer(r, clock, games); }
   return {
     version: 1,
     program: { name: str(p.name, 32), label: str(p.label, 40), primary: hex(p.primary, base.program.primary), secondary: hex(p.secondary, base.program.secondary), season: clock.season + 1 },
     clock, targets: Object.fromEntries(ENTRY_GROUPS.map(([t]) => [t, num(d.targets?.[t], 0, 30)]).filter(x => x[1] != null)),
     staff: (Array.isArray(d.staff) ? d.staff : []).filter(s => s && str(s.name, 50)).map(cleanStaff),
     recruits, games,
+    goats: Object.fromEntries(GOATS.map(([t]) => [t, str(d.goats?.[t], 60)]).filter(([, id]) => recruits.some(r => r.id === id))),
     view: ["table", "stats"].includes(d.view) ? d.view : "cards",
     changed: Number(d.changed) || 0, backup: Number(d.backup) || 0, snooze: Number(d.snooze) || 0,
   };
@@ -198,7 +217,7 @@ const home = r => r.state === "INTL" ? (r.city || "Outside the US") : [r.city, r
 
 /* ---------- filtering ---------- */
 const onTeam = r => r.status === "team";
-const inClass = () => data.recruits.filter(r => !ui.cls || String(r.classYear) === ui.cls);
+const inClass = () => data.recruits.filter(r => !ui.cls || String(joinYear(r)) === ui.cls);
 // Commits have signed but don't join until their class arrives.
 const TABS = { team: "Current team", commits: "Commits", alumni: "Alumni" };
 const tabOf = r => !onTeam(r) ? "alumni" : arrived(r) ? "team" : "commits";
@@ -235,7 +254,7 @@ function render() {
   if (p.name === "player") renderPlayer(); else if (p.name === "home") renderHome(); else renderPage(p);
 }
 function renderHome() {
-  const years = [...new Set(data.recruits.map(r => r.classYear).filter(Boolean))].sort((a, b) => b - a);
+  const years = [...new Set(data.recruits.map(joinYear).filter(Boolean))].sort((a, b) => b - a);
   if (ui.cls && !years.includes(+ui.cls)) ui.cls = "";
   $("#fClass").innerHTML = `<option value="">All classes</option>` + years.map(y => `<option value="${y}">${y} class</option>`).join("");
   $("#fClass").value = ui.cls;
@@ -248,7 +267,7 @@ function renderHome() {
   $("#dynLabel").textContent = dynLine(data); $("#dynLabel").hidden = !dynLine(data);
   $("#programBtn").textContent = data.program.name ? "Edit program" : "Set school and colors";
   const five = all.filter(r => r.stars === 5).length;
-  const signed = ui.tab === "commits" ? `${all.length} ${all.length === 1 ? "commit" : "commits"}` : `${all.length} ${ui.tab === "team" ? "current " : "former "}${all.length === 1 ? "recruit" : "recruits"}`, classes = new Set(all.map(r => r.classYear).filter(Boolean)).size;
+  const signed = ui.tab === "commits" ? `${all.length} ${all.length === 1 ? "commit" : "commits"}` : `${all.length} ${ui.tab === "team" ? "current " : "former "}${all.length === 1 ? "recruit" : "recruits"}`, classes = new Set(all.map(joinYear).filter(Boolean)).size;
   $("#classLine").textContent = !any ? `The ${data.program.season} class starts with your first recruit.`
     : `${ui.cls ? `The ${ui.cls} class has ${signed}` : `${signed}${classes ? ` across ${classes} ${classes > 1 ? "classes" : "class"}` : ""}`}${five ? `, including ${five} five-star${five > 1 ? "s" : ""}` : ""}.${ui.tab === "commits" && all.length ? ` ${all.length === 1 ? "They join the team when their class arrives." : "They all join the team when their class arrives."}` : ""}`;
 
@@ -342,7 +361,7 @@ function renderList() {
       <span class="ln"><b>${esc(r.pos)}</b> ${esc(r.arch)}</span>
       ${statLine(r)}
       <span class="ln soft">${esc(home(r) || "Hometown not set")}</span>
-      <span class="ln soft">${!onTeam(r) ? esc(statusText(r)) : esc([r.year, !arrived(r) ? `arrives in ${r.classYear}` : r.classYear ? r.classYear + " class" : ""].filter(Boolean).join(", "))}</span>
+      <span class="ln soft">${!onTeam(r) ? esc(statusText(r)) : esc([r.year, !arrived(r) ? `${college(r) ? "transfer, " : ""}arrives in ${joinYear(r)}` : r.classYear ? r.classYear + " class" : ""].filter(Boolean).join(", "))}</span>
       ${cardTags(r)}</span>
     </button></li>`).join("")}</ul>`;
   } else {
@@ -429,7 +448,10 @@ const formRecruit = () => {
   return o;
 };
 function paintForm() {
+  const inCollege = COLLEGE.includes(F.source.value);
   F.classYear.disabled = F.source.value === HERE;
+  $("#joinsWrap").hidden = !inCollege; $("#classLabel").textContent = inCollege ? "High school class" : "Recruiting class"; $("#yearLabel").textContent = inCollege ? "Year right now" : "Year in school";
+  $("#classHint").textContent = inCollege ? "Their class is worked out from their year. They move up a year when they join you." : F.source.value === HERE ? "Players who were already here don’t belong to one of your classes." : "";
   const n = +(F.stars.value || 0);
   $$("#starInput label").forEach((l, i) => l.classList.toggle("on", i < n));
   $("#starText").textContent = n ? `${n} star${n > 1 ? "s" : ""}` : "Not rated";
@@ -440,8 +462,8 @@ function paintForm() {
 function openForm(r, keep = {}) {
   editing = r ? r.id : null;
   form.reset();
-  const v = r || { pos: "QB", classYear: data.program.season, year: "Freshman", source: "High school", ...keep };
-  for (const k of ["first", "last", "number", "pos", "ovr", "natRank", "posRank", "dev", "gem", "city", "state", "classYear", "year", "source", "ft", "inch", "weight", "notes"]) F[k].value = v[k] ?? "";
+  const v = r || { pos: "QB", joins: nextJoin(data.clock), classYear: data.program.season, year: "Freshman", source: "High school", ...keep };
+  for (const k of ["first", "last", "number", "pos", "ovr", "natRank", "posRank", "dev", "gem", "city", "state", "classYear", "joins", "year", "source", "ft", "inch", "weight", "notes"]) F[k].value = v[k] ?? "";
   if (r?.stars) F.stars.value = r.stars;
   setArch(v.pos, v.arch);
   $("#formTitle").textContent = r ? `Edit ${fullName(r)}` : "Add recruit";
@@ -455,6 +477,10 @@ function openForm(r, keep = {}) {
   F.first.focus();
 }
 F.pos.addEventListener("change", () => setArch(F.pos.value));
+for (const i of [F.year, F.source]) i.addEventListener("change", () => {
+  if (COLLEGE.includes(F.source.value)) { F.classYear.value = classFor(F.year.value, data.clock.season); F.joins.value ||= nextJoin(data.clock); }
+  else if (i === F.source && F.source.value !== HERE) F.classYear.value = data.program.season;
+});
 F.arch.addEventListener("change", () => { const o = F.arch.value === "__other"; $("#archOtherWrap").hidden = !o; if (o) F.archOther.focus(); });
 form.addEventListener("input", paintForm);
 F.last.addEventListener("input", () => { $("#lastErr").hidden = true; F.last.removeAttribute("aria-invalid"); });
@@ -465,12 +491,13 @@ form.addEventListener("submit", e => {
   if (!F.last.value.trim()) { $("#lastErr").hidden = false; F.last.setAttribute("aria-invalid", "true"); F.last.focus(); return; }
   const old = data.recruits.find(r => r.id === editing);
   const r = cleanRecruit({ ...old, ...formRecruit(), stars: F.stars.value });
+  if (college(r)) r.joins ??= nextJoin(data.clock);
   const last = old && ovrYears(r).at(-1);
   if (last) r.seasons[last].ovr = r.ovr; // keep the latest season in step
   if (old) data.recruits[data.recruits.indexOf(old)] = r; else data.recruits.push(r);
   const ok = save();
   render();
-  if (e.submitter?.value === "more") openForm(null, { classYear: r.classYear, year: r.year, source: r.source });
+  if (e.submitter?.value === "more") openForm(null, { classYear: r.classYear ?? data.program.season, joins: r.joins ?? nextJoin(data.clock), year: r.year, source: r.source });
   else $("#recruitDialog").close();
   if (!old && page().name === "home" && ui.tab !== tabOf(r)) { ui.tab = tabOf(r); render(); }
   if (ok) toast(old ? `Saved ${fullName(r)}` : `Added ${fullName(r)}`);
