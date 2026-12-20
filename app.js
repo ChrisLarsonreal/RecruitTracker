@@ -470,7 +470,7 @@ const undoTo = json => { data = cleanData(JSON.parse(json)); save(); render(); }
 
 /* ---------- program ---------- */
 const pf = $("#programForm"), P = pf.elements;
-$("#schools").innerHTML = Object.keys(SCHOOLS).map(s => `<option value="${esc(s)}">`).join("");
+$("#schools").innerHTML = Object.keys(SCHOOLS).map(s => { const nick = Object.keys(SCHOOL_NICKNAMES).filter(n => SCHOOL_NICKNAMES[n] === s).join(", "); return `<option value="${esc(s)}"${nick ? ` label="${esc(nick)}"` : ""}>`; }).join("");
 const paintProgram = () => {
   const o = { primary: P.primary.value, secondary: P.secondary.value }, r = { last: P.name.value.slice(0, 14), number: String(P.season.value).slice(-2) };
   $("#progPreview").innerHTML = jersey(r, o) + jersey(r, { ...o, away: true });
@@ -486,7 +486,8 @@ function openProgram(isNew) {
   paintProgram(); $("#programDialog").showModal(); P.name.focus();
 }
 P.name.addEventListener("input", () => {
-  const k = Object.keys(SCHOOLS).find(s => s.toLowerCase() === P.name.value.trim().toLowerCase());
+  const typed = P.name.value.trim().toLowerCase(), same = s => s.toLowerCase() === typed;
+  const k = Object.keys(SCHOOLS).find(same) || SCHOOL_NICKNAMES[Object.keys(SCHOOL_NICKNAMES).find(same)];
   if (k) [P.primary.value, P.secondary.value] = SCHOOLS[k];
 });
 pf.addEventListener("input", paintProgram);
