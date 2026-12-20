@@ -5,13 +5,13 @@ function startPage() {
   const day = t => new Date(t).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
   const band = ({ id, d, opened }, i) => {
     if (!d) return `<article class="band broken"><div class="band-copy"><h2>Unreadable save</h2><p>This dynasty’s save is damaged. If you have a backup, restore it below.</p><div class="hero-actions"><button type="button" class="btn btn-line" data-deldyn="${id}">Delete</button></div></div></article>`;
-    const { primary, secondary, name, label, season } = d.program, { w, l } = tally(d.games), years = d.games.map(g => g.season);
+    const { primary, secondary, name, season } = d.program, { w, l } = tally(d.games), years = d.games.map(g => g.season);
     const titles = d.games.filter(g => g.type === GAME_TYPES[4] && g.us != null && g.us > g.them).length, now = d.recruits.filter(onTeam).length;
     const span = years.length ? (Math.min(...years) === Math.max(...years) ? `${years[0]} season` : `${Math.min(...years)} to ${Math.max(...years)}`) : `The ${season - 1} season is about to start`;
     const best = [...d.recruits].sort((a, b) => onTeam(b) - onTeam(a) || SORTS.stars(a, b))[0] || { last: "", number: String(season).slice(-2) };
     const facts = [["Current recruits", now], ["Alumni", d.recruits.length - now], ["Record", w + l ? `${w}–${l}` : "–"], ...(titles ? [["National titles", titles]] : [])];
     return `<article class="band${i ? "" : " latest"}" style="--team:${primary};--trim:${secondary};--on-team:${inkOn(primary)}"><div class="band-copy">
-      <h2>${esc(name || "Unnamed program")}</h2><p>${label ? `<b>${esc(label)}</b><br>` : ""}${span}. ${years.length ? `Now in ${d.clock.season}, ${stageOf(d.clock.stage).l.toLowerCase()}. ` : ""}Last opened ${day(opened)}.</p>
+      <h2>${esc(name || "Unnamed program")}</h2><p>${dynLine(d) ? `<b>${esc(dynLine(d))}</b><br>` : ""}${span}. ${years.length ? `Now in ${d.clock.season}, ${stageOf(d.clock.stage).l.toLowerCase()}. ` : ""}Last opened ${day(opened)}.</p>
       <dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
       <div class="hero-actions"><button type="button" class="btn btn-hero" data-loaddyn="${id}" aria-label="${i ? "Load" : "Continue"} ${esc(name || "unnamed program")}">${i ? "Load" : "Continue"}</button><button type="button" class="btn btn-ghost" data-deldyn="${id}" aria-label="Delete ${esc(name || "unnamed program")}">Delete</button></div>
     </div><div class="band-jersey" aria-hidden="true">${jersey(best, { away: true, primary, secondary })}</div></article>`;
@@ -36,10 +36,10 @@ function openDynasty(id) {
   shown = null; goTo("team");
   return true;
 }
-function createDynasty(program, clock = { season: program.season - 1, stage: "pre", byes: [] }) {
+function createDynasty(program, clock = { season: program.season - 1, stage: "pre", byes: [] }, staff = []) {
   const id = newId();
   try {
-    localStorage.setItem(dynKey(id), JSON.stringify({ ...defaults(), program, clock }));
+    localStorage.setItem(dynKey(id), JSON.stringify(cleanData({ ...defaults(), program, clock, staff })));
     const x = readIndex(); x.list.push({ id, opened: Date.now() }); writeIndex(x);
   } catch (e) { toast("This browser is out of space or blocked saving, so the dynasty wasn’t created."); return; }
   if (openDynasty(id)) toast(`Started your ${program.name} dynasty`);
@@ -96,7 +96,7 @@ $("#importFile").addEventListener("change", async e => {
   let list;
   try {
     const d = JSON.parse(await f.text());
-    list = (Array.isArray(d.dynasties) ? d.dynasties : [{ id: "", data: d }]).filter(x => x && x.data && Array.isArray(x.data.recruits)).map(x => ({ id: /^[\w-]{1,60}$/.test(x.id) ? x.id : newId(), data: cleanData(x.data) }));
+    list = (Array.isArray(d.dynasties) ? d.dynasties : [{ id: "", data: d }]).filter(x => x && x.data && Array.isArray(x.data.recruits)).map(x => ({ id: typeof x.id === "string" && /^[\w-]{1,60}$/.test(x.id) ? x.id : newId(), data: cleanData(x.data) }));
     if (!list.length) throw 0;
   } catch { return toast("That file isn’t a Recruit Tracker backup. Choose the .json file you downloaded."); }
   const undo = rememberAll();

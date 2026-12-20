@@ -15,6 +15,7 @@ Open `index.html` in a browser, or turn on GitHub Pages (Settings, Pages, deploy
 - `report.js`: class grades and career scores, opponent history, the progress chart and player card images
 - `calendar.js`: the season and week you're in, the weekly checklist, starting a new year, and milestones
 - `offseason.js`: adding a whole class, roster needs and the trophy case
+- `staff.js`: the head coach and coordinators
 - `pages.js`: navigation, season pages, record book, compare, update roster and logging a whole game
 
 A recruit's season is the sum of their games. If you type in season totals instead, those are used for that season and the logged games are kept but not added.

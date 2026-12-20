@@ -188,3 +188,5 @@ const STAGES = [
 ];
 // Players you'd want at each spot on a full roster. You can change these on the Roster needs page.
 const DEPTH = { Quarterbacks: 3, Halfbacks: 4, Fullbacks: 1, Receivers: 7, "Tight ends": 4, "Offensive line": 12, "Defensive line": 11, Linebackers: 8, Secondary: 12, Kickers: 1, Punters: 1, Athletes: 0 };
+const ROLES = { HC: "Head coach", OC: "Offensive coordinator", DC: "Defensive coordinator" };
+const COACH_AWARDS = ["National coach of the year", "Conference coach of the year", "Paul “Bear” Bryant Award", "Eddie Robinson Award", "Bobby Dodd Trophy", "Broyles Award", "Coordinator of the year", "National champion", "Conference champion"];

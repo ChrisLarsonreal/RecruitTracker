@@ -16,6 +16,7 @@ const defaults = () => ({
   program: { name: "", label: "", primary: "#0f4d3a", secondary: "#f2b705", season: FIRST_SEASON + 1 }, // season here is the class being recruited
   clock: { season: FIRST_SEASON, stage: "pre", byes: [] },
   targets: {}, // how many players you want at each spot
+  staff: [], // head coach and coordinators, past and present
   recruits: [],
   games: [], // shared by every recruit who played in them
   view: "cards",
@@ -75,6 +76,10 @@ const cleanGame = g => ({
   type: GAME_TYPES.includes(g.type) ? g.type : GAME_TYPES[0], opp: str(g.opp, 32) || "Opponent",
   site: ["home", "away", "neutral"].includes(g.site) ? g.site : "home", us: num(g.us, 0, 200), them: num(g.them, 0, 200),
 });
+const cleanStaff = s => ({
+  id: typeof s.id === "string" && /^[\w-]{1,60}$/.test(s.id) ? s.id : newId(), role: ROLES[s.role] ? s.role : "HC", name: str(s.name, 50), from: num(s.from, 2000, 2100) || FIRST_SEASON, to: num(s.to, 2000, 2100),
+  awards: (Array.isArray(s.awards) ? s.awards : []).filter(a => a && str(a.name, 50)).map(a => ({ name: str(a.name, 50), season: num(a.season, 2000, 2100) })),
+});
 // Dynasties from before the calendar existed pick up where their last game left off.
 function cleanClock(c, games, cls) {
   if (c && STAGES.some(s => s.k === c.stage)) return { season: num(c.season, 2000, 2099) || FIRST_SEASON, stage: c.stage, byes: (Array.isArray(c.byes) ? c.byes : []).filter(k => STAGES.some(s => s.k === k)) };
@@ -94,6 +99,7 @@ function cleanData(d) {
     version: 1,
     program: { name: str(p.name, 32), label: str(p.label, 40), primary: hex(p.primary, base.program.primary), secondary: hex(p.secondary, base.program.secondary), season: clock.season + 1 },
     clock, targets: Object.fromEntries(ENTRY_GROUPS.map(([t]) => [t, num(d.targets?.[t], 0, 30)]).filter(x => x[1] != null)),
+    staff: (Array.isArray(d.staff) ? d.staff : []).filter(s => s && str(s.name, 50)).map(cleanStaff),
     recruits, games,
     view: ["table", "stats"].includes(d.view) ? d.view : "cards",
     changed: Number(d.changed) || 0, backup: Number(d.backup) || 0, snooze: Number(d.snooze) || 0,
@@ -235,7 +241,7 @@ function renderHome() {
   $("#programName").textContent = name;
   $("#programName").classList.toggle("long", name.length > 12);
   document.title = data.program.name ? `${data.program.name} recruits` : "Recruit Tracker";
-  $("#dynLabel").textContent = data.program.label; $("#dynLabel").hidden = !data.program.label;
+  $("#dynLabel").textContent = dynLine(data); $("#dynLabel").hidden = !dynLine(data);
   $("#programBtn").textContent = data.program.name ? "Edit program" : "Set school and colors";
   const five = all.filter(r => r.stars === 5).length;
   const signed = `${all.length} ${ui.tab === "team" ? "current " : "former "}${all.length === 1 ? "recruit" : "recruits"}`, classes = new Set(all.map(r => r.classYear).filter(Boolean)).size;
@@ -516,6 +522,7 @@ function openProgram(isNew) {
   P.name.value = p.name; P.label.value = p.label; P.primary.value = p.primary; P.secondary.value = p.secondary;
   const clock = making ? defaults().clock : data.clock;
   P.season.value = clock.season; P.stage.value = clock.stage;
+  $("#staffNames").hidden = !making; $$("#staffNames input").forEach(i => i.value = "");
   $("#progHint").textContent = making ? `College Football 26 dynasties start in the ${FIRST_SEASON} season, so your first recruiting class is ${FIRST_SEASON + 1}.` : "Only change the season or week if the site is out of step with your game.";
   paintProgram(); $("#programDialog").showModal(); P.name.focus();
 }
@@ -533,7 +540,7 @@ pf.addEventListener("submit", e => {
   program.season = season + 1;
   if (making) {
     if (!program.name) { $("#progErr").hidden = false; P.name.focus(); return; }
-    $("#programDialog").close(); createDynasty(program, clock); return;
+    $("#programDialog").close(); createDynasty(program, clock, ["HC", "OC", "DC"].filter(k => P["staff" + k].value.trim()).map(role => ({ role, name: P["staff" + role].value, from: season }))); return;
   }
   data.program = program; data.clock = clock;
   const ok = save(); render(); $("#programDialog").close(); if (ok) toast("Saved program");

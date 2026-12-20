@@ -7,7 +7,7 @@
 <meta name="description" content="Track every recruit in your college football dynasty.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
 <nav class="topnav" aria-label="Main"><div class="wrap" id="nav"></div><div class="subnav"><div class="wrap" id="subnav"></div></div></nav>
@@ -162,6 +162,7 @@
       <div class="fields">
         <label class="f6">School<input name="name" list="schools" maxlength="32" autocomplete="off" placeholder="Pick a school or type your own"><span class="err" id="progErr" hidden>Enter a school.</span><datalist id="schools"></datalist></label>
         <label class="f6">Dynasty name (optional)<input name="label" maxlength="40" autocomplete="off" placeholder="Like “Online with friends”"></label>
+        <div class="f6 fields" id="staffNames"><label class="f6">Head coach (optional)<input name="staffHC" maxlength="50" autocomplete="off"></label><label class="f3">Offensive coordinator (optional)<input name="staffOC" maxlength="50" autocomplete="off"></label><label class="f3">Defensive coordinator (optional)<input name="staffDC" maxlength="50" autocomplete="off"></label></div>
         <label class="f3">Jersey color<input name="primary" type="color"></label>
         <label class="f3">Trim color<input name="secondary" type="color"></label>
         <label class="f3">Season you’re in<input name="season" type="number" min="2000" max="2099"></label>
@@ -194,7 +195,7 @@
   <form id="awardForm" novalidate>
     <div class="dlg-head"><h2 id="awardTitle"></h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
     <div class="dlg-body"><div class="fields">
-      <label class="f4">Award<input name="award" list="awardNames" maxlength="50" autocomplete="off" placeholder="Pick one or type your own"><datalist id="awardNames"></datalist><span class="err" id="awardErr" hidden>Enter an award.</span></label>
+      <label class="f4">Award<input name="award" list="awardNames" maxlength="50" autocomplete="off" placeholder="Pick one or type your own"><datalist id="awardNames"></datalist><datalist id="coachAwards"></datalist><span class="err" id="awardErr" hidden>Enter an award.</span></label>
       <label class="f2">Season<input name="aSeason" type="number" min="2000" max="2100"></label>
     </div><ul class="award-edit" id="awardEdit"></ul></div>
     <div class="dlg-foot"><button type="submit" class="btn btn-main">Add award</button><button type="button" class="btn btn-line" data-close>Done</button></div>
@@ -238,16 +239,29 @@
   <div class="dlg-body"><div id="bigMap" class="map"></div></div>
 </dialog>
 
+<dialog id="staffDialog" class="dlg" aria-labelledby="staffTitle">
+  <form id="staffForm" novalidate>
+    <div class="dlg-head"><h2 id="staffTitle"></h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+    <div class="dlg-body"><div class="fields">
+      <label class="f6">Name<input name="name" maxlength="50" autocomplete="off"><span class="err" id="staffErr" hidden></span></label>
+      <label class="f3">First season<input name="from" type="number" min="2000" max="2100"></label>
+      <label class="f3" id="staffToWrap">Last season<input name="to" type="number" min="2000" max="2100"></label>
+    </div><p class="hint" id="staffHint"></p></div>
+    <div class="dlg-foot"><button type="submit" class="btn btn-main" id="staffSave"></button><button type="button" class="btn btn-line push" id="staffDelete">Delete</button></div>
+  </form>
+</dialog>
+
 <div class="toast" id="toast" role="status" hidden><span></span><button type="button" hidden>Undo</button></div>
-<script src="data.js?v=7"></script>
-<script src="usmap.js?v=7"></script>
-<script src="stats.js?v=7"></script>
-<script src="app.js?v=7"></script>
-<script src="player.js?v=7"></script>
-<script src="dynasty.js?v=7"></script>
-<script src="report.js?v=7"></script>
-<script src="calendar.js?v=7"></script>
-<script src="offseason.js?v=7"></script>
-<script src="pages.js?v=7"></script>
+<script src="data.js?v=8"></script>
+<script src="usmap.js?v=8"></script>
+<script src="stats.js?v=8"></script>
+<script src="app.js?v=8"></script>
+<script src="player.js?v=8"></script>
+<script src="dynasty.js?v=8"></script>
+<script src="report.js?v=8"></script>
+<script src="calendar.js?v=8"></script>
+<script src="offseason.js?v=8"></script>
+<script src="staff.js?v=8"></script>
+<script src="pages.js?v=8"></script>
 </body>
 </html>

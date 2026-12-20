@@ -109,27 +109,31 @@ $("#statusForm").addEventListener("submit", e => {
   const ok = save(); render(); $("#statusDialog").close(); if (ok) toast(`${fullName(r)}: ${statusText(r)}`);
 });
 const AF = $("#awardForm").elements;
+let awardee = null; // a staff member's id, or null for the recruit on screen
+const winner = () => awardee ? staffById(awardee) : route();
 function paintAwards() {
-  const r = route();
+  const r = winner();
   $("#awardErr").hidden = true;
   $("#awardEdit").innerHTML = r.awards.map((a, i) => `<li><span>${esc(a.name)}${a.season ? `, ${a.season}` : ""}</span><button type="button" class="link" data-unaward="${i}" aria-label="Remove ${esc(a.name)}">Remove</button></li>`).join("");
 }
-function openAwards() {
-  const r = route();
-  $("#awardTitle").textContent = `Awards for ${fullName(r)}`;
-  AF.award.value = ""; AF.aSeason.value = picked || lastSeason(r);
+function openAwards(id = null) {
+  awardee = id;
+  const r = winner();
+  $("#awardTitle").textContent = `Awards for ${id ? r.name : fullName(r)}`;
+  AF.award.setAttribute("list", id ? "coachAwards" : "awardNames");
+  AF.award.value = ""; AF.aSeason.value = id ? Math.min(r.to || 9999, data.clock.season) : picked || lastSeason(r);
   paintAwards(); $("#awardDialog").showModal();
 }
 $("#awardForm").addEventListener("submit", e => {
   e.preventDefault();
   const name = AF.award.value.trim();
   if (!name) { $("#awardErr").hidden = false; AF.award.focus(); return; }
-  route().awards.push({ name, season: num(AF.aSeason.value, 2000, 2100) });
+  winner().awards.push({ name, season: num(AF.aSeason.value, 2000, 2100) });
   save(); render(); paintAwards(); AF.award.value = ""; AF.award.focus();
 });
 $("#awardEdit").addEventListener("click", e => {
   const i = e.target.dataset.unaward; if (i == null) return;
-  route().awards.splice(+i, 1); save(); render(); paintAwards(); AF.award.focus();
+  winner().awards.splice(+i, 1); save(); render(); paintAwards(); AF.award.focus();
 });
 function openOvr() {
   const r = route(), now = Math.max(...programSeasons().filter(y => data.games.some(g => g.season === y)), r.classYear || 0, ...seasonsOf(r), ...ovrYears(r), data.clock.season);

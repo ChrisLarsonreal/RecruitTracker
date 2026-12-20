@@ -33,11 +33,13 @@ function weekChecks() {
     if (old.length) out.push({ text: `${old.length} ${old.length === 1 ? "recruit needs" : "recruits need"} a ${y} overall.`, more: listNames(old), acts: go("roster", "Update roster") });
   }
   if (stage === "pre" || stage === "off") {
+    const open = Object.keys(ROLES).filter(k => !staffNow().some(s => s.role === k));
+    if (open.length) out.push({ text: `No ${open.map(k => ROLES[k].toLowerCase()).join(", ").replace(/, ([^,]+)$/, " or $1")} added.`, acts: go("staff", "Add staff") });
     const holes = team.map(r => [r, gaps(r)]).filter(x => x[1].length);
     if (holes.length) out.push({ text: `${holes.length} ${holes.length === 1 ? "recruit is" : "recruits are"} missing details.`, more: `<details><summary>Show who</summary><ul>${holes.map(([r, h]) => `<li><a class="link" href="${playerLink(r)}">${esc(fullName(r))}</a> <span class="soft">${h.join(", ")}</span></li>`).join("")}</ul></details>` });
   }
   if (stage === "b4" || stage === "off") {
-    if (here.length && !data.recruits.some(r => r.awards.some(a => a.season === y))) out.push({ text: `No ${y} awards added. You can add them when you start the next year.` });
+    if ((here.length || staffNow().length) && !staffAwards(y).length && !data.recruits.some(r => r.awards.some(a => a.season === y))) out.push({ text: `No ${y} awards added. You can add them when you start the next year.` });
     const cls = data.recruits.filter(r => r.classYear === y + 1).length;
     if (!cls) out.push({ text: `Nobody is in your ${y + 1} class yet.`, acts: go("signing", "Add a class") });
   }
@@ -54,7 +56,7 @@ function weekPanel() {
 
 function advance() {
   const n = nextStage();
-  if (!n) return data.recruits.some(r => onTeam(r) && arrived(r)) ? goTo("newyear") : finishYear(null);
+  if (!n) return data.recruits.some(r => onTeam(r) && arrived(r)) || staffNow().length ? goTo("newyear") : finishYear(null);
   const before = JSON.stringify(data);
   data.clock.stage = n.k; save(); render();
   toast(`Now in ${data.clock.season}, ${n.l.toLowerCase()}`, () => undoTo(before));
@@ -90,12 +92,13 @@ function newYearPage() {
       <td class="next"></td></tr>`;
   };
   setTimeout(() => $$("#yearForm [data-rid]").forEach(paintNext));
-  return subHero(`On to ${y + 1}`, `Check off who redshirted in ${y}. Everyone else moves up a year, and seniors graduate.`) + `<main class="wrap page"><form id="yearForm" novalidate>
-    <section class="sec"><h2>Your ${y} players</h2><div class="table-wrap entry" tabindex="0" role="region" aria-label="Players moving to ${y + 1}"><table class="pin"><thead><tr>${["Name", `${y}`, "Games", "Redshirted", "What’s next", `${y + 1}`].map((h, i) => `<th scope="col" class="plain${i === 2 ? " n" : ""}">${h}</th>`).join("")}</tr></thead><tbody>${list.map(row).join("")}</tbody></table></div>${next ? `<p class="hint year-note">Your ${y + 1} class of ${next} joins the team and keeps the year you gave them.</p>` : ""}</section>
-    <section class="sec"><h2>${y} awards</h2><p class="hint">Add any your players won. Skip this if there weren’t any, or if you already added them.</p><div id="awardRows">${awardRow(y)}</div><button type="button" class="link" data-awardrow>Add another award</button></section>
+  return subHero(`On to ${y + 1}`, list.length ? `Check off who redshirted in ${y}. Everyone else moves up a year, and seniors graduate.` : `Add any awards and staff changes, then start the season.`) + `<main class="wrap page"><form id="yearForm" novalidate>
+    ${list.length ? `<section class="sec"><h2>Your ${y} players</h2><div class="table-wrap entry" tabindex="0" role="region" aria-label="Players moving to ${y + 1}"><table class="pin"><thead><tr>${["Name", `${y}`, "Games", "Redshirted", "What’s next", `${y + 1}`].map((h, i) => `<th scope="col" class="plain${i === 2 ? " n" : ""}">${h}</th>`).join("")}</tr></thead><tbody>${list.map(row).join("")}</tbody></table></div>${next ? `<p class="hint year-note">Your ${y + 1} class of ${next} joins the team and keeps the year you gave them.</p>` : ""}</section>` : ""}
+    ${staffNow().length ? `<section class="sec"><h2>Coaching staff</h2><p class="hint">Did anyone leave? Uncheck them and add who you hired.</p><div class="staff-rows">${staffNow().map(s => `<div class="staff-row" data-sid="${s.id}"><label class="played"><input type="checkbox" name="stays" checked><span>${esc(s.name)} <small>${ROLES[s.role]}</small></span></label><input name="hire" maxlength="50" autocomplete="off" placeholder="New ${ROLES[s.role].toLowerCase()}" aria-label="New ${ROLES[s.role].toLowerCase()}" hidden></div>`).join("")}</div></section>` : ""}
+    <section class="sec"><h2>${y} awards</h2><p class="hint">Add any your players or coaches won. Skip this if there weren’t any, or if you already added them.</p><div id="awardRows">${awardRow(y)}</div><button type="button" class="link" data-awardrow>Add another award</button></section>
     <p class="form-err" id="yearErr" role="alert" hidden></p><div class="save-bar"><button type="submit" class="btn btn-main">Start the ${y + 1} season</button><a class="btn btn-line" href="#team">Not yet</a></div></form></main>`;
 }
-const awardRow = y => `<div class="award-row"><select name="who" aria-label="Who won">${`<option value="">Choose a recruit</option>` + data.recruits.filter(r => onTeam(r) && arrived(r, y)).sort(SORTS.name).map(r => `<option value="${esc(r.id)}">${esc(fullName(r))}, ${r.pos}</option>`).join("")}</select><input name="what" list="awardNames" maxlength="50" autocomplete="off" placeholder="Award" aria-label="Award"></div>`;
+const awardRow = y => `<div class="award-row"><select name="who" aria-label="Who won">${`<option value="">Choose who won</option>` + (staffNow().length ? `<optgroup label="Staff">${staffNow().map(s => `<option value="s:${s.id}">${esc(s.name)}, ${ROLES[s.role].toLowerCase()}</option>`).join("")}</optgroup><optgroup label="Players">` : "") + data.recruits.filter(r => onTeam(r) && arrived(r, y)).sort(SORTS.name).map(r => `<option value="${esc(r.id)}">${esc(fullName(r))}, ${r.pos}</option>`).join("") + (staffNow().length ? "</optgroup>" : "")}</select><input name="what" list="awardNames" maxlength="50" autocomplete="off" placeholder="Award" aria-label="Award"></div>`;
 function paintNext(tr) {
   const r = data.recruits.find(x => x.id === tr.dataset.rid), rs = !!$("[name=rs]", tr)?.checked, s = $("[name=status]", tr).value, cur = yearIn(r, data.clock.season);
   $(".pick-row", tr).hidden = s !== "drafted";
@@ -108,8 +111,9 @@ function finishYear(form) {
     const bad = $$("input[type=number]", form).find(i => !i.closest("[hidden]") && !i.checkValidity()), half = $$(".award-row", form).find(d => $("[name=what]", d).value.trim() && !$("[name=who]", d).value || $("[name=who]", d).value && !$("[name=what]", d).value.trim());
     const fail = (m, el) => { $("#yearErr").hidden = false; $("#yearErr").textContent = m; el.focus(); };
     if (bad) return fail(bad.name === "round" ? "Draft rounds go from 1 to 7." : "Draft picks go from 1 to 300.", bad);
-    if (half) return fail("Pick both the recruit and the award, or clear that row.", $("[name=who]", half).value ? $("[name=what]", half) : $("[name=who]", half));
-    for (const d of $$(".award-row", form)) { const r = data.recruits.find(x => x.id === $("[name=who]", d).value); if (r) r.awards.push({ name: $("[name=what]", d).value.trim(), season: y }); }
+    if (half) return fail("Pick both who won and the award, or clear that row.", $("[name=who]", half).value ? $("[name=what]", half) : $("[name=who]", half));
+    for (const d of $$(".award-row", form)) { const v = $("[name=who]", d).value, r = v.startsWith("s:") ? staffById(v.slice(2)) : data.recruits.find(x => x.id === v); if (r) r.awards.push({ name: $("[name=what]", d).value.trim(), season: y }); }
+    for (const d of $$(".staff-row", form)) if (!$("[name=stays]", d).checked) { const s = staffById(d.dataset.sid), name = $("[name=hire]", d).value.trim(); s.to = y; if (name) data.staff.push(cleanStaff({ role: s.role, name, from: y + 1 })); }
     for (const tr of $$("[data-rid]", form)) {
       const r = data.recruits.find(x => x.id === tr.dataset.rid), v = n => $(`[name=${n}]`, tr).value, rs = !!$("[name=rs]", tr)?.checked, cur = yearIn(r, y), s = v("status");
       const was = (r.seasons[y] ||= { year: cur }); was.year ||= cur; if (rs) was.rs = true;
@@ -125,6 +129,10 @@ function finishYear(form) {
   if (ok) toast(`Welcome to ${y + 1}`, () => undoTo(before));
 }
 $("#pageView").addEventListener("change", e => { const tr = e.target.closest("#yearForm [data-rid]"); if (!tr) return; if (e.target.name === "rs" && e.target.checked) $("[name=status]", tr).value = "team"; else if (e.target.name === "rs" && yearAfter(yearIn(data.recruits.find(r => r.id === tr.dataset.rid), data.clock.season)) == null) $("[name=status]", tr).value = "graduated"; paintNext(tr); });
+$("#pageView").addEventListener("change", e => {
+  if (e.target.name === "stays") { const i = $("[name=hire]", e.target.closest(".staff-row")); i.hidden = e.target.checked; if (!i.hidden) i.focus(); }
+  else if (e.target.name === "who" && e.target.closest(".award-row")) $("[name=what]", e.target.closest(".award-row")).setAttribute("list", e.target.value.startsWith("s:") ? "coachAwards" : "awardNames");
+});
 $("#pageView").addEventListener("submit", e => { if (e.target.id === "yearForm") { e.preventDefault(); finishYear(e.target); } });
 $("#pageView").addEventListener("click", e => { if ("awardrow" in e.target.dataset) { $("#awardRows").insertAdjacentHTML("beforeend", awardRow(data.clock.season)); $("#awardRows .award-row:last-child select").focus(); } });
 
