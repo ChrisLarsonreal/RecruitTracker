@@ -22,8 +22,8 @@ function weekChecks() {
   if (g) {
     const edit = go("game/" + encodeURIComponent(g.id), "Add it"), who = linesOf(g.id);
     if (g.us == null || g.them == null) out.push({ text: `The final score is missing for ${esc(versus(g))}.`, acts: edit });
-    if (!who.length && here.length) out.push({ text: `Nobody has stats for ${esc(versus(g))}.`, acts: edit });
-    const prev = data.games.filter(x => x.season === y && x !== g && gameOrder(x, g) < 0).sort(gameOrder).at(-1), gone = who.length && prev ? linesOf(prev.id).filter(r => onTeam(r) && !who.includes(r)) : [];
+    if (!who.length && here.some(tracked)) out.push({ text: `Nobody has stats for ${esc(versus(g))}.`, acts: edit });
+    const prev = data.games.filter(x => x.season === y && x !== g && gameOrder(x, g) < 0).sort(gameOrder).at(-1), gone = who.length && prev ? linesOf(prev.id).filter(r => onTeam(r) && tracked(r) && !who.includes(r)) : [];
     if (gone.length) out.push({ text: `${gone.length} ${gone.length === 1 ? "recruit" : "recruits"} played last game but ${gone.length === 1 ? "has" : "have"} no stats this time.`, more: listNames(gone), acts: edit });
   }
   if (data.games.some(x => x.season === y)) {

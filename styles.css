@@ -417,6 +417,13 @@ tr.sel, .pin tr.sel th:first-child { background: color-mix(in srgb, var(--team) 
 .worst { margin-top: 2px; } .bad { color: #a3271f; font-weight: 750; }
 .pin th small { display: block; font-weight: 400; color: var(--soft); }
 
+/* choosing who to log */
+.picker { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 24px; background: var(--sheet); border-radius: var(--r); padding: 14px 18px; margin-bottom: 30px; }
+.units { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 32px; margin-top: 18px; align-items: start; }
+.units label { display: flex; align-items: center; gap: 10px; padding: 5px 0; cursor: pointer; } .units input { width: 20px; height: 20px; min-height: 0; flex: none; padding: 0; accent-color: var(--team-ink); }
+.units .unit { font-weight: 800; font-size: 1.15rem; padding-bottom: 8px; border-bottom: 2px solid var(--team-ink); margin-bottom: 6px; } .units .unit small { margin-left: auto; font-weight: 500; color: var(--soft); }
+.units li small { color: var(--soft); }
+
 @media (max-width: 1040px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
   .totals { grid-template-columns: repeat(3, 1fr); grid-auto-flow: row; }
@@ -442,6 +449,7 @@ tr.sel, .pin tr.sel th:first-child { background: color-mix(in srgb, var(--team) 
   .locker { padding: 32px 14px 0; height: 162px; }
   .stars svg { width: 16px; height: 16px; }
   .filters label { flex: 1 1 40%; } .filters select { width: 100%; }
+  .units { grid-template-columns: minmax(0, 1fr); }
   .week { grid-template-columns: minmax(0, 1fr); padding: 20px; border-left-width: 6px; } .checks > li { grid-template-columns: 1fr; } .watch ul { grid-template-columns: 1fr; } .award-row, .staff-row, .past { grid-template-columns: minmax(0, 1fr); } .staff-row > .went, .staff-row > [name=hire] { grid-column: 1; grid-row: auto; } .past { padding: 20px; } .subnav .wrap { gap: 0 18px; }
   .form-split { grid-template-columns: 1fr; } .preview { display: none; }
   .dlg-body, .dlg-foot { padding-inline: 16px; } .dlg-head { padding-left: 16px; }

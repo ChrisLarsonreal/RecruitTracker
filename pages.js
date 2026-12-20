@@ -157,8 +157,8 @@ const twin = () => data.games.find(g => g.id !== entry.id && g.season === +entry
 function gamePage(p) {
   if (!entry || entry.id !== p.id) entry = startEntry(p);
   const { f, rows } = entry, isNew = entry.id === "new", y = +f.season;
-  const list = data.recruits.filter(r => rows[r.id]?.on || entry.all || onTeam(r) && arrived(r, y));
-  const hidden = data.recruits.length - list.length;
+  const list = data.recruits.filter(r => rows[r.id]?.on || entry.all || onTeam(r) && arrived(r, y) && tracked(r));
+  const hidden = data.recruits.filter(r => !list.includes(r) && !(onTeam(r) && arrived(r, y))).length;
   const input = (n, l, c, attrs) => `<label class="${c}">${l}<input name="${n}" ${attrs} value="${esc(f[n] ?? "")}"></label>`;
   const sections = ENTRY_GROUPS.map(([title, pos]) => {
     const rs = list.filter(r => pos.includes(r.pos)).sort((a, b) => (b.ovr ?? 0) - (a.ovr ?? 0) || SORTS.name(a, b));
@@ -177,7 +177,8 @@ function gamePage(p) {
       <label>Type<select name="type">${GAME_TYPES.map(t => `<option ${t === f.type ? "selected" : ""}>${t}</option>`).join("")}</select></label>${input("opp", "Opponent", "", 'list="schools" maxlength="32" autocomplete="off"')}
       <label>Where<select name="site">${[["home", "Home"], ["away", "Away"], ["neutral", "Neutral site"]].map(([k, l]) => `<option value="${k}" ${k === f.site ? "selected" : ""}>${l}</option>`).join("")}</select></label>${input("us", "Your team’s points", "", 'type="number" min="0" max="200"')}${input("them", "Opponent’s points", "", 'type="number" min="0" max="200"')}${input("usRank", "Your rank", "", 'type="number" min="1" max="25" placeholder="Unranked"')}${input("themRank", "Opponent’s rank", "", 'type="number" min="1" max="25" placeholder="Unranked"')}</div>
     <p class="hint" id="twin"></p>
-    ${sections || `<p class="hint">${data.recruits.some(onTeam) ? `Your recruits haven’t arrived yet, so there are no stats to enter for ${y}.` : `You have nobody to track in ${y} yet.`} You can still save the score. To track players who were already on the team, <a class="link" href="#signing/here">add them here</a>. Your entry will be waiting when you come back.</p>`}
+    ${pickerBar(y)}
+    ${sections || `<p class="hint">${logPool(y).length ? `Nobody is picked for the game log. Choose players above, or just save the score.` : `${data.recruits.some(onTeam) ? `Your recruits haven’t arrived yet, so there are no stats to enter for ${y}.` : `You have nobody to track in ${y} yet.`} You can still save the score. To track players who were already on the team, <a class="link" href="#signing/here">add them here</a>. Your entry will be waiting when you come back.`}</p>`}
     ${hidden && !entry.all && sections ? `<p class="hint">${hidden} ${hidden === 1 ? "recruit isn’t" : "recruits aren’t"} shown because they’ve left or haven’t arrived yet. <button type="button" class="link" data-showall>Show everyone</button></p>` : ""}
     <p class="form-err" id="gameErr" role="alert" hidden></p>
     <div class="save-bar"><button type="submit" class="btn btn-main">${isNew ? "Save game" : "Save changes"}</button><span class="soft" id="playedCount">${playedText()}</span>${isNew ? "" : `<button type="button" class="btn btn-line push" data-delgame>Delete game</button>`}</div></form></main>`;

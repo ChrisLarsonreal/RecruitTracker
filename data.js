@@ -193,6 +193,8 @@ const ROLES = { HC: "Head coach", OC: "Offensive coordinator", DC: "Defensive co
 const SOURCES = ["High school", "Transfer portal", "Junior college", "Already on the team"];
 const HERE = SOURCES[3]; // players who were there before you. They have no recruiting class.
 const COLLEGE = [SOURCES[1], SOURCES[2]]; // already in college when you got them, so they have a class and a year they joined you
+// The three sides of the ball, for choosing who shows up when you log a game
+const UNITS = { offense: ["Offense", ["QB", "HB", "FB", "WR", "TE", "LT", "LG", "C", "RG", "RT", "ATH"]], defense: ["Defense", ["LEDG", "REDG", "DT", "SAM", "MIKE", "WILL", "CB", "FS", "SS"]], special: ["Special teams", ["K", "P"]] };
 const GOATS = [["Quarterback", ["QB"]], ["Halfback", ["HB"]], ["Fullback", ["FB"]], ["Receiver", ["WR"]], ["Tight end", ["TE"]], ["Tackle", ["LT", "RT"]], ["Guard", ["LG", "RG"]], ["Center", ["C"]], ["Edge rusher", ["LEDG", "REDG"]], ["Defensive tackle", ["DT"]], ["Linebacker", ["SAM", "MIKE", "WILL"]], ["Cornerback", ["CB"]], ["Safety", ["FS", "SS"]], ["Kicker", ["K"]], ["Punter", ["P"]], ["Athlete", ["ATH"]]];
 const JOBS = { "Head coach": true, "Offensive coordinator": true, "Defensive coordinator": true, "Position coach": true, "Out of coaching": false, Retired: false };
 const COACH_AWARDS = ["National coach of the year", "Conference coach of the year", "Paul “Bear” Bryant Award", "Eddie Robinson Award", "Bobby Dodd Trophy", "Broyles Award", "Coordinator of the year", "National champion", "Conference champion"];

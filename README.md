@@ -24,4 +24,5 @@ Seasons add up to the career.
 Each dynasty is saved separately in your browser. Use "Download backup" at the bottom of the page to move them to another device.
 The fonts (Archivo and Graduate) are under the SIL Open Font License.
 
+- `picker.js`: choosing who shows up when you log a game
 - `goats.js`: the best player ever at each position, and each player's worst game

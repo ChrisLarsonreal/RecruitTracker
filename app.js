@@ -15,6 +15,7 @@ const defaults = () => ({
   version: 1,
   program: { name: "", label: "", primary: "#0f4d3a", secondary: "#f2b705", season: FIRST_SEASON + 1 }, // season here is the class being recruited
   clock: { season: FIRST_SEASON, stage: "pre", byes: [] },
+  log: { units: {}, players: {} }, // who to show when logging a game. Anything not listed is shown.
   goats: {}, // your own picks on the GOATs page
   targets: {}, // how many players you want at each spot
   staff: [], // head coach and coordinators, past and present
@@ -120,6 +121,7 @@ function cleanData(d) {
     clock, targets: Object.fromEntries(ENTRY_GROUPS.map(([t]) => [t, num(d.targets?.[t], 0, 30)]).filter(x => x[1] != null)),
     staff: (Array.isArray(d.staff) ? d.staff : []).filter(s => s && str(s.name, 50)).map(cleanStaff),
     recruits, games,
+    log: { units: Object.fromEntries(Object.keys(UNITS).filter(u => d.log?.units?.[u] === false).map(u => [u, false])), players: Object.fromEntries(recruits.filter(r => typeof d.log?.players?.[r.id] === "boolean").map(r => [r.id, d.log.players[r.id]])) },
     goats: Object.fromEntries(GOATS.map(([t]) => [t, str(d.goats?.[t], 60)]).filter(([, id]) => recruits.some(r => r.id === id))),
     view: ["table", "stats"].includes(d.view) ? d.view : "cards",
     changed: Number(d.changed) || 0, backup: Number(d.backup) || 0, snooze: Number(d.snooze) || 0,
