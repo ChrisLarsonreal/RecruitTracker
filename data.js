@@ -188,3 +188,14 @@ const AWARDS = ["Heisman Trophy", "First-team All-American", "Second-team All-Am
 const NFL_TEAMS = ["Arizona Cardinals", "Atlanta Falcons", "Baltimore Ravens", "Buffalo Bills", "Carolina Panthers", "Chicago Bears", "Cincinnati Bengals", "Cleveland Browns", "Dallas Cowboys", "Denver Broncos", "Detroit Lions", "Green Bay Packers", "Houston Texans", "Indianapolis Colts", "Jacksonville Jaguars", "Kansas City Chiefs", "Las Vegas Raiders", "Los Angeles Chargers", "Los Angeles Rams", "Miami Dolphins", "Minnesota Vikings", "New England Patriots", "New Orleans Saints", "New York Giants", "New York Jets", "Philadelphia Eagles", "Pittsburgh Steelers", "San Francisco 49ers", "Seattle Seahawks", "Tampa Bay Buccaneers", "Tennessee Titans", "Washington Commanders"];
 // How recruits are grouped when you log a whole game.
 const ENTRY_GROUPS = [["Quarterbacks", ["QB"]], ["Halfbacks", ["HB"]], ["Fullbacks", ["FB"]], ["Receivers", ["WR"]], ["Tight ends", ["TE"]], ["Offensive line", ["LT", "LG", "C", "RG", "RT"]], ["Defensive line", ["LEDG", "REDG", "DT"]], ["Linebackers", ["SAM", "MIKE", "WILL"]], ["Secondary", ["CB", "FS", "SS"]], ["Kickers", ["K"]], ["Punters", ["P"]], ["Athletes", ["ATH"]]];
+// The dynasty calendar. Weeks with a slot can have one of your games in them.
+const STAGES = [
+  { k: "pre", l: "Preseason" },
+  ...Array.from({ length: 15 }, (_, i) => ({ k: "w" + i, l: "Week " + i, slot: { week: i, type: "Regular season" } })),
+  { k: "conf", l: "Conference championships", slot: { week: 15, type: "Conference championship" } },
+  { k: "b1", l: "Bowl week 1", slot: { week: 16, type: "Playoff" } }, { k: "b2", l: "Bowl week 2", slot: { week: 17, type: "Playoff" } },
+  { k: "b3", l: "Bowl week 3", slot: { week: 18, type: "Playoff" } }, { k: "b4", l: "National championship week", slot: { week: 19, type: "National championship" } },
+  { k: "off", l: "Offseason" },
+];
+// Players you'd want at each spot on a full roster. You can change these on the Roster needs page.
+const DEPTH = { Quarterbacks: 3, Halfbacks: 4, Fullbacks: 1, Receivers: 7, "Tight ends": 4, "Offensive line": 12, "Defensive line": 11, Linebackers: 8, Secondary: 12, Kickers: 1, Punters: 1, Athletes: 0 };

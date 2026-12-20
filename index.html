@@ -7,10 +7,10 @@
 <meta name="description" content="Track every recruit in your college football dynasty.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
-<nav class="topnav" aria-label="Main"><div class="wrap" id="nav"></div></nav>
+<nav class="topnav" aria-label="Main"><div class="wrap" id="nav"></div><div class="subnav"><div class="wrap" id="subnav"></div></div></nav>
 <div id="homeView">
 <header class="hero">
   <div class="wrap hero-grid">
@@ -20,6 +20,7 @@
       <p id="classLine" class="class-line"></p>
       <div class="hero-actions">
         <button class="btn btn-hero" id="addBtn" type="button">Add recruit</button>
+        <a class="btn btn-ghost" href="#signing">Add a class</a>
         <a class="btn btn-ghost" id="rosterBtn" href="#roster">Update roster</a>
         <button class="btn btn-ghost" id="programBtn" type="button">Edit program</button>
       </div>
@@ -30,7 +31,9 @@
 
 <main class="wrap">
   <div class="callout reminder" id="reminder" hidden><span></span><div><button type="button" class="link" id="remindBackup">Download backup</button><button type="button" class="link" id="snooze">Remind me in a week</button></div></div>
+  <div id="weekPanel"></div>
   <dl class="totals" id="totals"></dl>
+  <div id="watch"></div>
 
   <section class="leaders" id="leaders" aria-labelledby="leadTitle" hidden>
     <div class="roster-head"><div><h2 id="leadTitle">Stat leaders</h2><p class="hint" id="record"></p></div>
@@ -161,8 +164,10 @@
         <label class="f6">Dynasty name (optional)<input name="label" maxlength="40" autocomplete="off" placeholder="Like “Online with friends”"></label>
         <label class="f3">Jersey color<input name="primary" type="color"></label>
         <label class="f3">Trim color<input name="secondary" type="color"></label>
-        <label class="f3">Current recruiting class<input name="season" type="number" min="2000" max="2100"></label>
+        <label class="f3">Season you’re in<input name="season" type="number" min="2000" max="2099"></label>
+        <label class="f3">Week<select name="stage"></select></label>
       </div>
+      <p class="hint" id="progHint"></p>
       <p class="hint">Choosing a school from the list fills in its colors. You can still change them.</p>
       <div class="prog-preview" id="progPreview" aria-hidden="true"></div>
     </div>
@@ -222,13 +227,21 @@
   <div class="dlg-foot"><button type="button" class="btn btn-main" id="cardSave">Save image</button><button type="button" class="btn btn-line" id="cardCopy">Copy image</button><button type="button" class="btn btn-line" id="cardShare">Share</button></div>
 </dialog>
 
+<dialog id="advDialog" class="dlg" aria-labelledby="advTitle">
+  <div class="dlg-head"><h2 id="advTitle"></h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+  <div class="dlg-body" id="advBody"></div>
+  <div class="dlg-foot"><button type="button" class="btn btn-main" id="advGo"></button><button type="button" class="btn btn-line" data-close>Stay here</button></div>
+</dialog>
+
 <div class="toast" id="toast" role="status" hidden><span></span><button type="button" hidden>Undo</button></div>
-<script src="data.js?v=5"></script>
-<script src="stats.js?v=5"></script>
-<script src="app.js?v=5"></script>
-<script src="player.js?v=5"></script>
-<script src="dynasty.js?v=5"></script>
-<script src="report.js?v=5"></script>
-<script src="pages.js?v=5"></script>
+<script src="data.js?v=6"></script>
+<script src="stats.js?v=6"></script>
+<script src="app.js?v=6"></script>
+<script src="player.js?v=6"></script>
+<script src="dynasty.js?v=6"></script>
+<script src="report.js?v=6"></script>
+<script src="calendar.js?v=6"></script>
+<script src="offseason.js?v=6"></script>
+<script src="pages.js?v=6"></script>
 </body>
 </html>

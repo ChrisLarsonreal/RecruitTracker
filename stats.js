@@ -147,7 +147,7 @@ function brokenRecords(before, after) {
   }));
   return out;
 }
-const programSeasons = () => [...new Set([...data.games.map(g => g.season), ...data.recruits.flatMap(seasonsOf), data.program.season])].sort((a, b) => b - a);
+const programSeasons = () => [...new Set([...data.games.map(g => g.season), ...data.recruits.flatMap(seasonsOf), data.clock.season])].sort((a, b) => b - a);
 const tally = games => ({ w: games.filter(g => g.us != null && g.them != null && g.us > g.them).length, l: games.filter(g => g.us != null && g.them != null && g.us < g.them).length });
 
 /* ---------- overall by season ---------- */

@@ -14,6 +14,10 @@ function page() {
   if (h[0] === "opponents") return { name: "opponents", opp: (h[1] || "").toLowerCase() };
   if (h[0] === "records") return { name: "records" };
   if (h[0] === "roster" && data.recruits.length) return { name: "roster" };
+  if (h[0] === "newyear" && data.recruits.length) return { name: "newyear" };
+  if (h[0] === "signing") return { name: "signing" };
+  if (h[0] === "needs") return { name: "needs" };
+  if (h[0] === "trophies") return { name: "trophies" };
   if (h[0] === "compare") return { name: "compare", a: find(h[1]), b: find(h[2]) };
   return { name: "home" };
 }
@@ -38,15 +42,16 @@ addEventListener("hashchange", moved);
 addEventListener("popstate", moved);
 function renderNav() {
   const n = page().name, link = (h, l, on) => `<a href="#${h}" ${on ? 'aria-current="page"' : ""}>${l}</a>`;
-  const played = data.games.length ? Math.max(...data.games.map(g => g.season)) : programSeasons()[0];
-  $("#nav").innerHTML = `${link("", "Dynasties").replace("<a ", '<a class="sw" ')}<div class="nav-main">${link("team", "Recruits", ["home", "player", "roster"].includes(n))}${link("classes", "Report card", n === "classes")}${link("season/" + played, "Seasons", n === "season")}${link("opponents", "Opponents", n === "opponents")}${link("records", "Records", n === "records")}${link("compare", "Compare", n === "compare")}</div>${link("game/new", "Log a game", n === "game").replace("<a ", '<a class="log" ')}`;
-  const cur = $(".nav-main [aria-current]"), box = $(".nav-main");
-  if (cur && box.scrollWidth > box.clientWidth) box.scrollLeft = cur.offsetLeft - box.offsetLeft - 60;
+  // Four sections, each with its own pages on a second row.
+  const sections = [["Team", [["team", "Recruits", ["home", "player"]], ["roster", "Update roster", ["roster"]], ["compare", "Compare", ["compare"]]]], ["Recruiting", [["needs", "Roster needs", ["needs"]], ["signing", "Add a class", ["signing"]], ["classes", "Report card", ["classes"]]]], ["Season", [["season/" + data.clock.season, "Games", ["season", "game", "newyear"]], ["opponents", "Opponents", ["opponents"]]]], ["History", [["trophies", "Trophy case", ["trophies"]], ["records", "Records", ["records"]]]]];
+  const cur = sections.find(s => s[1].some(p => p[2].includes(n)));
+  $("#nav").innerHTML = `${link("", "Dynasties").replace("<a ", '<a class="sw" ')}<div class="nav-main">${sections.map(s => link(s[1][0][0], s[0], s === cur)).join("")}</div>${link("game/new", "Log a game", n === "game").replace("<a ", '<a class="log" ')}`;
+  $("#subnav").innerHTML = cur ? cur[1].filter(p => p[0] !== "roster" || data.recruits.length).map(p => link(p[0], p[1], p[2].includes(n))).join("") : "";
 }
 const subHero = (title, text, actions = "") => `<header class="hero sub"><div class="wrap hero-copy"><h1 tabindex="-1">${title}</h1>${text ? `<p class="class-line">${text}</p>` : ""}${actions ? `<div class="hero-actions">${actions}</div>` : ""}</div></header>`;
 function renderPage(p) {
   const el = $("#pageView");
-  el.innerHTML = { start: startPage, classes: classesPage, opponents: opponentsPage, season: seasonPage, records: recordsPage, compare: comparePage, game: gamePage, roster: rosterPage }[p.name](p);
+  el.innerHTML = { start: startPage, newyear: newYearPage, signing: signingPage, needs: needsPage, trophies: trophyPage, classes: classesPage, opponents: opponentsPage, season: seasonPage, records: recordsPage, compare: comparePage, game: gamePage, roster: rosterPage }[p.name](p);
   document.title = p.name === "start" ? "Recruit Tracker" : `${$("h1", el).textContent} | ${data.program.name || "Recruit Tracker"}`;
 }
 
@@ -62,8 +67,9 @@ function seasonPage({ season: y }) {
   const people = (title, rows) => rows.length ? `<section><h2>${title}</h2><ul class="highs">${rows.join("")}</ul></section>` : "";
   const li = (r, b, small) => `<li><a class="link" href="${playerLink(r)}">${esc(fullName(r))}</a><b>${b}</b>${small ? `<small>${small}</small>` : ""}</li>`;
   const side = people("Awards", awards.map(([n, r]) => li(r, "", esc(n)))) + people("Most improved", improved.map(([r, n]) => li(r, plus(n), `${esc(r.pos)}, now ${r.seasons[y].ovr} overall`))) + people("Drafted", drafted.map(r => li(r, "", esc(statusText(r).replace(/^Drafted \d+,? ?/, "") || r.pos)))) + people(`${y} class`, [...cls].sort(SORTS.stars).slice(0, 8).map(r => li(r, stars(r.stars), esc([r.pos, r.arch].filter(Boolean).join(" ")))));
-  return subHero(`${y} season`, w + l ? `${esc(data.program.name || "Your team")} went ${w}–${l}${games.some(g => g.type === GAME_TYPES[4] && g.us != null && g.us > g.them) ? " and won the national championship" : ""}.` : "No results logged yet.", `<a class="btn btn-hero" href="#game/new/${y}">Log a game</a>${data.recruits.length ? `<a class="btn btn-ghost" href="#roster">Update roster</a>` : ""}`) +
+  return subHero(`${y} season`, w + l ? `${esc(data.program.name || "Your team")} ${y === data.clock.season && data.clock.stage !== "off" ? "is" : "went"} ${w}–${l}${games.some(g => g.type === GAME_TYPES[4] && g.us != null && g.us > g.them) ? y === data.clock.season && data.clock.stage !== "off" ? " and just won the national championship" : " and won the national championship" : ""}.` : "No results logged yet.", `<a class="btn btn-hero" href="#game/new/${y}">Log a game</a>${data.recruits.length ? `<a class="btn btn-ghost" href="#roster">Update roster</a>` : ""}`) +
     `<main class="wrap">
+    ${y === data.clock.season ? weekPanel() : ""}
     <div class="sec-tools season-pick"><label>Season<select id="seasonPick">${[...new Set([...programSeasons(), y])].sort((a, b) => b - a).map(v => `<option ${v === y ? "selected" : ""}>${v}</option>`).join("")}</select></label></div>
     ${scored.length ? `<dl class="totals">${[["Record", `${w}–${l}`], ["Points per game", avgOf("us")], ["Points allowed per game", avgOf("them")], ["Home record", (t => `${t.w}–${t.l}`)(tally(games.filter(g => g.site === "home")))], ["Away record", (t => `${t.w}–${t.l}`)(tally(games.filter(g => g.site === "away")))]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>` : ""}
     <div class="layout${side ? "" : " solo"}"><div>
@@ -102,7 +108,7 @@ function comparePage({ a, b }) {
 /* ---------- update roster ---------- */
 let rosterSeason = null;
 function rosterPage() {
-  const y = rosterSeason ??= data.games.length ? Math.max(...data.games.map(g => g.season)) : data.program.season;
+  const y = rosterSeason ??= data.clock.season;
   const list = data.recruits.filter(onTeam).sort((a, b) => SORTS.pos(a, b) || SORTS.name(a, b));
   const sel = (n, options, v, label) => `<select name="${n}" aria-label="${label}">${options.map(([k, l]) => `<option value="${esc(k)}" ${k === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
   return subHero("Update roster", "Change overalls, years and statuses for everyone on the team, then save once.") + `<main class="wrap page"><form id="rosterForm" novalidate>
@@ -198,7 +204,7 @@ function saveGame(form) {
     const row = entry.rows[r.id]; if (!row?.on) continue;
     for (const [a, b, msg] of MADE_OF) if (+(row.s[a] || 0) > +(row.s[b] || 0)) return gameFail(`${fullName(r)}: ${msg}`, $$("tr[data-rid]", form).find(t => t.dataset.rid === r.id)?.querySelector(`[data-k=${a}]`));
   }
-  const book = recordBook(), isNew = entry.id === "new", g = cleanGame({ ...entry.f, id: isNew ? "" : entry.id }), old = gameById(g.id);
+  const book = snapshotMarks(), isNew = entry.id === "new", g = cleanGame({ ...entry.f, id: isNew ? "" : entry.id }), old = gameById(g.id);
   if (old) Object.assign(old, g); else data.games.push(g);
   for (const r of data.recruits) {
     const row = entry.rows[r.id]; if (!row) continue;
@@ -215,7 +221,7 @@ function saveGame(form) {
 const pv = $("#pageView");
 pv.addEventListener("submit", e => { e.preventDefault(); if (e.target.id === "gameForm") saveGame(e.target); else if (e.target.id === "rosterForm") saveRoster(e.target); });
 pv.addEventListener("input", e => {
-  if (!e.target.closest("#gameForm")) return;
+  if (!e.target.closest("#gameForm") || !entry) return;
   const t = e.target, tr = t.closest("tr[data-rid]");
   if (t.dataset.k) {
     const row = entry.rows[tr.dataset.rid] ||= { on: false, s: {} };
@@ -233,7 +239,7 @@ pv.addEventListener("change", e => {
     if (!t.checkValidity() || !t.value) return;
     for (const tr of $$("[data-rid]", t.form)) $("[name=ovr]", tr).value = data.recruits.find(r => r.id === tr.dataset.rid).seasons[t.value]?.ovr ?? "";
   }
-  else if (t.closest("#gameForm")) {
+  else if (t.closest("#gameForm") && entry) {
     if ("on" in d) { const tr = t.closest("tr"); (entry.rows[tr.dataset.rid] ||= { s: {} }).on = t.checked; tr.classList.toggle("off", !t.checked); $("#playedCount").textContent = playedText(); keepDraft(); }
     else if ("allplayed" in d) { for (const tr of $$("tr[data-rid]", t.closest("table"))) { (entry.rows[tr.dataset.rid] ||= { s: {} }).on = t.checked; tr.classList.toggle("off", !t.checked); $("[data-on]", tr).checked = t.checked; } $("#playedCount").textContent = playedText(); keepDraft(); }
     else if ("extra" in d) { const sec = t.closest("[data-sec]").dataset.sec, first = Object.keys(STAT_GROUPS[t.value].stats)[0]; (entry.extra[sec] ||= []).push(t.value); keepDraft(); repaint(); $(`[data-sec="${sec}"] [data-k="${first}"]`)?.focus(); }
@@ -241,7 +247,7 @@ pv.addEventListener("change", e => {
     else if (gameFields.includes(t.name)) checkTwin();
   }
 });
-function repaint() { const y = scrollY; render(); scrollTo(0, y); checkTwin(); }
+function repaint() { const y = scrollY; render(); scrollTo(0, y); if (entry) checkTwin(); }
 pv.addEventListener("click", e => {
   const t = e.target.closest("[data-go], [data-fresh], [data-showall], [data-delgame], [data-seniors]");
   if (!t || e.target.closest("a")) return;

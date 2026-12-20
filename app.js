@@ -10,9 +10,12 @@ const POSITIONS = POSITION_GROUPS.flatMap(g => g[1]);
 const groupOf = pos => (POSITION_GROUPS.find(g => g[1].includes(pos)) || [""])[0];
 
 /* ---------- saved data ---------- */
+const FIRST_SEASON = 2025; // College Football 26 dynasties open with the 2025 season
 const defaults = () => ({
   version: 1,
-  program: { name: "", label: "", primary: "#0f4d3a", secondary: "#f2b705", season: new Date().getFullYear() + 1 },
+  program: { name: "", label: "", primary: "#0f4d3a", secondary: "#f2b705", season: FIRST_SEASON + 1 }, // season here is the class being recruited
+  clock: { season: FIRST_SEASON, stage: "pre", byes: [] },
+  targets: {}, // how many players you want at each spot
   recruits: [],
   games: [], // shared by every recruit who played in them
   view: "cards",
@@ -62,6 +65,7 @@ function cleanSeasons(o) {
   for (const y in o && typeof o === "object" ? o : {}) {
     if (!/^(20\d\d|2100)$/.test(y) || !o[y]) continue;
     out[y] = { year: YEARS.includes(o[y].year) ? o[y].year : "", ovr: num(o[y].ovr, 0, 99) };
+    if (o[y].rs) out[y].rs = true;
     if (o[y].totals) { out[y].totals = cleanStats(o[y].totals); out[y].gp = num(o[y].gp, 0, 20) || 0; }
   }
   return out;
@@ -71,16 +75,25 @@ const cleanGame = g => ({
   type: GAME_TYPES.includes(g.type) ? g.type : GAME_TYPES[0], opp: str(g.opp, 32) || "Opponent",
   site: ["home", "away", "neutral"].includes(g.site) ? g.site : "home", us: num(g.us, 0, 200), them: num(g.them, 0, 200),
 });
+// Dynasties from before the calendar existed pick up where their last game left off.
+function cleanClock(c, games, cls) {
+  if (c && STAGES.some(s => s.k === c.stage)) return { season: num(c.season, 2000, 2099) || FIRST_SEASON, stage: c.stage, byes: (Array.isArray(c.byes) ? c.byes : []).filter(k => STAGES.some(s => s.k === k)) };
+  if (!games.length) return { season: cls - 1, stage: "pre", byes: [] };
+  const season = Math.max(...games.map(g => g.season)), now = games.filter(g => g.season === season), last = Math.max(0, ...now.filter(g => g.type === GAME_TYPES[0]).map(g => g.week ?? 0));
+  return { season, stage: now.some(g => g.type !== GAME_TYPES[0]) ? "b4" : "w" + Math.min(14, last + 1), byes: [] };
+}
 function cleanData(d) {
   const base = defaults(), p = d.program || {}, seen = new Set();
   const recruits = d.recruits.filter(r => r && typeof r === "object").map(cleanRecruit).map(r => { if (seen.has(r.id)) r.id = newId(); seen.add(r.id); return r; });
   const ids = new Set();
   const games = (Array.isArray(d.games) ? d.games : []).filter(g => g && typeof g === "object").map(cleanGame).filter(g => !ids.has(g.id) && ids.add(g.id));
+  const clock = cleanClock(d.clock, games, num(p.season, 2000, 2100) || base.program.season);
   const known = new Set(games.map(g => g.id));
   for (const r of recruits) { const once = new Set(); r.games = r.games.filter(l => known.has(l.game) && !once.has(l.game) && once.add(l.game)); }
   return {
     version: 1,
-    program: { name: str(p.name, 32), label: str(p.label, 40), primary: hex(p.primary, base.program.primary), secondary: hex(p.secondary, base.program.secondary), season: num(p.season, 2000, 2100) || base.program.season },
+    program: { name: str(p.name, 32), label: str(p.label, 40), primary: hex(p.primary, base.program.primary), secondary: hex(p.secondary, base.program.secondary), season: clock.season + 1 },
+    clock, targets: Object.fromEntries(ENTRY_GROUPS.map(([t]) => [t, num(d.targets?.[t], 0, 30)]).filter(x => x[1] != null)),
     recruits, games,
     view: ["table", "stats"].includes(d.view) ? d.view : "cards",
     changed: Number(d.changed) || 0, backup: Number(d.backup) || 0, snooze: Number(d.snooze) || 0,
@@ -247,6 +260,8 @@ function renderHome() {
   $("#rosterBtn").hidden = !any;
   const team = inClass().filter(onTeam).length;
   $("#tabs").innerHTML = [["team", "Current team", team], ["alumni", "Alumni", inClass().length - team]].map(([k, l, n]) => `<button type="button" data-tab="${k}" aria-pressed="${ui.tab === k}">${l} <span>${n}</span></button>`).join("");
+  $("#weekPanel").innerHTML = weekPanel();
+  $("#watch").innerHTML = watchSection();
   renderReminder();
   renderLeaders(inClass());
   renderSide(all);
@@ -470,6 +485,7 @@ const undoTo = json => { data = cleanData(JSON.parse(json)); save(); render(); }
 
 /* ---------- program ---------- */
 const pf = $("#programForm"), P = pf.elements;
+P.stage.innerHTML = STAGES.map(s => `<option value="${s.k}">${s.l}</option>`).join("");
 $("#schools").innerHTML = Object.keys(SCHOOLS).map(s => { const nick = Object.keys(SCHOOL_NICKNAMES).filter(n => SCHOOL_NICKNAMES[n] === s).join(", "); return `<option value="${esc(s)}"${nick ? ` label="${esc(nick)}"` : ""}>`; }).join("");
 const paintProgram = () => {
   const o = { primary: P.primary.value, secondary: P.secondary.value }, r = { last: P.name.value.slice(0, 14), number: String(P.season.value).slice(-2) };
@@ -482,7 +498,10 @@ function openProgram(isNew) {
   $("#progTitle").textContent = making ? "New dynasty" : "Edit program";
   $("#progSave").textContent = making ? "Start dynasty" : "Save program";
   $("#progErr").hidden = true;
-  P.name.value = p.name; P.label.value = p.label; P.primary.value = p.primary; P.secondary.value = p.secondary; P.season.value = p.season;
+  P.name.value = p.name; P.label.value = p.label; P.primary.value = p.primary; P.secondary.value = p.secondary;
+  const clock = making ? defaults().clock : data.clock;
+  P.season.value = clock.season; P.stage.value = clock.stage;
+  $("#progHint").textContent = making ? `College Football 26 dynasties start in the ${FIRST_SEASON} season, so your first recruiting class is ${FIRST_SEASON + 1}.` : "Only change the season or week if the site is out of step with your game.";
   paintProgram(); $("#programDialog").showModal(); P.name.focus();
 }
 P.name.addEventListener("input", () => {
@@ -494,12 +513,14 @@ pf.addEventListener("input", paintProgram);
 pf.addEventListener("submit", e => {
   e.preventDefault();
   const base = making ? defaults().program : data.program;
-  const program = { name: P.name.value.trim(), label: P.label.value.trim(), primary: P.primary.value, secondary: P.secondary.value, season: num(P.season.value, 2000, 2100) || base.season };
+  const program = { name: P.name.value.trim(), label: P.label.value.trim(), primary: P.primary.value, secondary: P.secondary.value, season: base.season };
+  const was = making ? defaults().clock : data.clock, season = num(P.season.value, 2000, 2099) || was.season, clock = { season, stage: P.stage.value, byes: season === was.season ? was.byes : [] };
+  program.season = season + 1;
   if (making) {
     if (!program.name) { $("#progErr").hidden = false; P.name.focus(); return; }
-    $("#programDialog").close(); createDynasty(program); return;
+    $("#programDialog").close(); createDynasty(program, clock); return;
   }
-  data.program = program;
+  data.program = program; data.clock = clock;
   const ok = save(); render(); $("#programDialog").close(); if (ok) toast("Saved program");
 });
 

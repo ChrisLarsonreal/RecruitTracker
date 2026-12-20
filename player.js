@@ -30,7 +30,7 @@ function renderPlayer() {
     const cur = per.find(p => p.y === picked), log = gameLog(r, picked), logGroups = groupsFor(r, log.map(x => x.line.stats)), sum = addStats(log.map(x => x.line.stats));
     const yr = r.seasons[picked]?.year || r.year;
     body = `<section class="sec" aria-labelledby="carTitle"><div class="sec-head"><h2 id="carTitle">Career</h2><div class="sec-tools"><button type="button" class="btn btn-line" data-totals="">Enter season totals</button></div></div>
-      ${statTable(groups, { label: "Career stats by season", heads: ["Season", "Year", "OVR", "GP"], left: 2 }, per.map(p => ({ sel: p.y === picked, attrs: `data-season="${p.y}"`, stats: p.stats, lead: `<th scope="row"><button type="button" class="link" data-season="${p.y}" aria-pressed="${p.y === picked}">${p.y}</button></th><td class="l">${esc(r.seasons[p.y]?.year || "–")}</td><td>${r.seasons[p.y]?.ovr ?? "–"}</td><td>${p.gp || "–"}</td>` })), { stats: career.stats, lead: `<th scope="row">Career</th><td></td><td></td><td>${career.gp || "–"}</td>` })}</section>
+      ${statTable(groups, { label: "Career stats by season", heads: ["Season", "Year", "OVR", "GP"], left: 2 }, per.map(p => ({ sel: p.y === picked, attrs: `data-season="${p.y}"`, stats: p.stats, lead: `<th scope="row"><button type="button" class="link" data-season="${p.y}" aria-pressed="${p.y === picked}">${p.y}</button></th><td class="l">${esc(r.seasons[p.y]?.year || "–")}${r.seasons[p.y]?.rs ? ", redshirted" : ""}</td><td>${r.seasons[p.y]?.ovr ?? "–"}</td><td>${p.gp || "–"}</td>` })), { stats: career.stats, lead: `<th scope="row">Career</th><td></td><td></td><td>${career.gp || "–"}</td>` })}</section>
     ${progressSection(r)}
     <section class="sec" aria-labelledby="logTitle"><div class="sec-head"><h2 id="logTitle">${picked} season</h2><div class="sec-tools">
       <label><span class="sr">Year in school in ${picked}</span><select id="seasonYear">${YEARS.map(v => `<option ${v === yr ? "selected" : ""}>${v}</option>`).join("")}</select></label>
@@ -52,6 +52,7 @@ function renderPlayer() {
     </div><div class="rack" aria-hidden="true"><div class="rod"></div><span class="hang">${jersey(r, { away: true })}</span></div></div></header>
     <main class="wrap">${prev ? `<nav class="pager" aria-label="Other recruits"><a class="link" href="${playerLink(prev)}">Previous: ${esc(fullName(prev))}</a><a class="link" href="${playerLink(next)}">Next: ${esc(fullName(next))}</a></nav>` : ""}${years.length ? `<dl class="totals">${[["Career games", () => career.gp || "–"], ...headlines(r.pos)].map(([l, f]) => `<div><dt>${l}</dt><dd>${f(career.stats, career.gp)}</dd></div>`).join("")}</dl>` : ""}
     <div class="layout"><div>${body}</div><aside class="side">
+      ${playerWatch(r)}
       ${highs.length ? `<section><h2>Best games</h2><ul class="highs">${highs.map(([l, b]) => `<li><span>${l}</span><b>${whole(b.v)}</b><small>${esc(versus(b.g))}, ${b.g.season}</small></li>`).join("")}</ul></section>` : ""}
       <section><h2>Overall</h2>${overallList(r)}<button type="button" class="link" data-ovr>Update overall by season</button></section>
       ${verdictSection(r)}
@@ -85,7 +86,7 @@ const TF = $("#statusForm").elements;
 TF.status.innerHTML = Object.entries(STATUSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
 $("#nfl").innerHTML = NFL_TEAMS.map(t => `<option value="${t}">`).join("");
 $("#awardNames").innerHTML = AWARDS.map(t => `<option value="${t}">`).join("");
-const lastSeason = r => seasonsOf(r).at(-1) || Math.max(r.classYear || 0, ...data.games.map(g => g.season)) || data.program.season;
+const lastSeason = () => data.clock.season;
 function paintStatus() {
   $$("#statusForm [data-for]").forEach(l => l.hidden = !l.dataset.for.split(" ").includes(TF.status.value));
   $("#statusHint").textContent = TF.status.value === "team" ? "" : "They’ll move to Alumni and keep all their stats.";
@@ -131,7 +132,7 @@ $("#awardEdit").addEventListener("click", e => {
   route().awards.splice(+i, 1); save(); render(); paintAwards(); AF.award.focus();
 });
 function openOvr() {
-  const r = route(), now = Math.max(...programSeasons().filter(y => data.games.some(g => g.season === y)), r.classYear || 0, ...seasonsOf(r), ...ovrYears(r)) || data.program.season;
+  const r = route(), now = Math.max(...programSeasons().filter(y => data.games.some(g => g.season === y)), r.classYear || 0, ...seasonsOf(r), ...ovrYears(r), data.clock.season);
   const from = Math.min(r.classYear || now, now, ...seasonsOf(r), ...ovrYears(r));
   const end = Math.min(onTeam(r) ? now : Math.max(r.leftYear || 0, ...seasonsOf(r), ...ovrYears(r), from), from + 7);
   const box = (n, l, v) => `<label>${l}<input name="${n}" type="number" min="0" max="99" value="${v ?? ""}"></label>`;
@@ -170,10 +171,10 @@ function gameHint(r) {
   $("#gameHint").textContent = n ? `${n} other ${n === 1 ? "recruit has" : "recruits have"} stats in this game. Changing the details here changes them for everyone.` : "";
 }
 function blankGame(r) {
-  const latest = [...data.games].sort(gameOrder).at(-1);
-  const season = picked ?? Math.max(latest?.season ?? 0, r?.classYear ?? 0);
-  const weeks = data.games.filter(g => g.season === (season || data.program.season) && g.type === GAME_TYPES[0] && g.week != null).map(g => g.week);
-  return { season: season || data.program.season, week: weeks.length ? Math.min(30, Math.max(...weeks) + 1) : 1, type: GAME_TYPES[0], opp: "", site: "home" };
+  const { season: now, stage } = data.clock, season = picked ?? now, slot = stageOf(stage).slot;
+  if (season === now && slot && !stageGame()) return { season, week: slot.week, type: slot.type, opp: "", site: slot.type === GAME_TYPES[0] ? "home" : "neutral" };
+  const weeks = data.games.filter(g => g.season === season && g.type === GAME_TYPES[0] && g.week != null).map(g => g.week);
+  return { season, week: weeks.length ? Math.min(30, Math.max(...weeks) + 1) : 1, type: GAME_TYPES[0], opp: "", site: "home" };
 }
 function openGame(id, fresh) {
   const r = route(), line = r.games.find(l => l.game === id);
@@ -195,7 +196,7 @@ function openTotals(y) {
   const r = route(), saved = y && r.seasons[y]?.totals;
   mode = { kind: "season", season: saved ? +y : null };
   sf.reset();
-  S.tSeason.value = y || (seasonsOf(r).length ? Math.min(2100, seasonsOf(r).at(-1) + 1) : r.classYear || data.program.season);
+  S.tSeason.value = y || (seasonsOf(r).length ? Math.min(2100, seasonsOf(r).at(-1) + 1) : Math.max(r.classYear || 0, data.clock.season));
   S.tSeason.readOnly = !!saved;
   S.gp.value = saved ? r.seasons[y].gp || "" : "";
   fillStats(r, saved || {});
@@ -255,7 +256,7 @@ sf.addEventListener("submit", e => {
   e.preventDefault();
   if (!checkStats()) return;
   const r = route(), stats = cleanStats(Object.fromEntries(Object.keys(STATS).map(k => [k, S[k].value])));
-  const book = recordBook();
+  const book = snapshotMarks();
   let msg;
   if (mode.kind === "game") {
     const g = cleanGame({ id: S.gameId.value, season: S.season.value, week: S.week.value, type: S.type.value, opp: S.opp.value, site: S.site.value, us: S.us.value, them: S.them.value });
@@ -284,12 +285,12 @@ sf.addEventListener("submit", e => {
 });
 // Say what was saved, and call out any record it broke.
 function announce(before, msg, quiet) {
-  const broke = brokenRecords(before, recordBook());
-  if (!broke.length) return toast(msg);
-  const title = broke.length === 1 ? "New program record" : `${broke.length} new program records`;
+  const after = snapshotMarks(), broke = brokenRecords(before.book, after.book), hit = reachedMarks(before.marks, after.marks);
+  if (!broke.length && !hit.length) return toast(msg);
+  const title = [broke.length && (broke.length === 1 ? "New program record" : `${broke.length} new program records`), hit.length && (hit.length === 1 ? "Milestone reached" : `${hit.length} milestones reached`)].filter(Boolean).join(", ").replace(/, (\w)/, (_, c) => " and " + c.toLowerCase());
   if (quiet) return toast(`${msg}. ${title}.`);
   $("#recTitle").textContent = title;
-  $("#recList").innerHTML = broke.map(b => `<li><span>${esc(fullName(b.now.r))}</span><b>${whole(b.now.v)}</b><small>${b.level ? `${b.level} ${b.label.replace(/^[A-Z]/, c => c.toLowerCase())}` : b.label}. Was ${whole(b.was.v)} by ${esc(fullName(b.was.r))}.</small></li>`).join("");
+  $("#recList").innerHTML = broke.map(b => `<li><span>${esc(fullName(b.now.r))}</span><b>${whole(b.now.v)}</b><small>${b.level ? `${b.level} ${b.label.replace(/^[A-Z]/, c => c.toLowerCase())}` : b.label}. Was ${whole(b.was.v)} by ${esc(fullName(b.was.r))}.</small></li>`).join("") + hit.map(h => `<li><span>${esc(fullName(h.r))}</span><b>${whole(h.at)}</b><small>${h.what} ${h.level === "career" ? "in their career" : "this season"}. Now at ${whole(h.v)}.</small></li>`).join("");
   $("#recordDialog").showModal();
 }
 S.gameId.addEventListener("change", () => { const r = route(); fillGame(gameById(S.gameId.value) || blankGame(r)); gameHint(r); });
