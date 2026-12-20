@@ -33,7 +33,7 @@ function weekChecks() {
   if (stage === "pre") {
     // Someone added from the roster with an overall already has this season's number.
     const old = here.filter(r => r.seasons[y]?.ovr == null && !(r.source === HERE && r.ovr != null && !ovrYears(r).length));
-    if (old.length) out.push({ text: `${old.length} ${old.length === 1 ? "recruit needs" : "recruits need"} a ${y} overall.`, more: listNames(old), acts: go("roster", "Update roster") });
+    if (old.length) out.push({ text: `${old.length} ${old.length === 1 ? "recruit needs" : "recruits need"} a ${y} overall.`, more: listNames(old), acts: go("roster", "Update roster") + (old.some(r => r.ovr != null) ? `<button type="button" class="link" data-ovrok>They’re already up to date</button>` : "") });
   }
   if (stage === "pre" || stage === "off") {
     const open = Object.keys(ROLES).filter(k => !staffNow().some(s => s.role === k));
@@ -73,10 +73,21 @@ function askAdvance() {
 }
 $("#advGo").addEventListener("click", () => { $("#advDialog").close(); advance(); });
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-advance], [data-bye], [data-seasonover], #advBody a"); if (!t) return;
+  const t = e.target.closest("[data-advance], [data-bye], [data-seasonover], [data-ovrok], #advBody a"); if (!t) return;
   const d = t.dataset, open = $("#advDialog").open;
   if ("advance" in d) askAdvance();
   else if (d.bye) { data.clock.byes = [...new Set([...data.clock.byes, ...d.bye.split(" ")])]; save(); render(); if (open) { if (weekChecks().some(c => !c.quiet)) askAdvance(); else { $("#advDialog").close(); advance(); } } }
+  else if ("ovrok" in d) {
+    const before = JSON.stringify(data), y = data.clock.season, list = data.recruits.filter(r => onTeam(r) && arrived(r) && r.ovr != null && r.seasons[y]?.ovr == null);
+    for (const r of list) {
+      const ys = ovrYears(r), now = r.ovr;
+      // The edit screen used to save a new overall over last season's. Put last season's back.
+      if (ys.length === 1 && ys[0] === y - 1 && r.startOvr != null && r.seasons[y - 1].ovr !== r.startOvr) r.seasons[y - 1].ovr = r.startOvr;
+      setOvr(r, y, now);
+    }
+    save(); render(); if (open) askAdvance();
+    toast(`Saved ${y} overalls for ${list.length} ${list.length === 1 ? "player" : "players"}`, () => undoTo(before));
+  }
   else if ("seasonover" in d) { const before = JSON.stringify(data); $("#advDialog").close(); data.clock.stage = "off"; save(); render(); toast("Moved to the offseason", () => undoTo(before)); }
   else $("#advDialog").close();
 });

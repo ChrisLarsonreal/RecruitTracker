@@ -494,8 +494,12 @@ form.addEventListener("submit", e => {
   const old = data.recruits.find(r => r.id === editing);
   const r = cleanRecruit({ ...old, ...formRecruit(), stars: F.stars.value });
   if (college(r)) r.joins ??= nextJoin(data.clock);
-  const last = old && ovrYears(r).at(-1);
-  if (last) r.seasons[last].ovr = r.ovr; // keep the latest season in step
+  const last = old && ovrYears(r).at(-1), now = data.clock.season, first = r.source === HERE && !last;
+  if (old && r.ovr !== old.ovr) {
+    // A new overall belongs to the season you're in, and earlier seasons keep theirs
+    if (onTeam(r) && arrived(r) && !first && r.ovr != null) { const v = r.ovr; r.ovr = old.ovr; setOvr(r, now, v); }
+    else if (last) r.seasons[last].ovr = r.ovr;
+  }
   if (old) data.recruits[data.recruits.indexOf(old)] = r; else data.recruits.push(r);
   const ok = save();
   render();
