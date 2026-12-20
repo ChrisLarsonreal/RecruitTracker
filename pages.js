@@ -155,6 +155,7 @@ const keepDraft = () => { try { localStorage.setItem(KEY + ".draft", JSON.string
 const dropDraft = () => { entry = null; try { localStorage.removeItem(KEY + ".draft"); } catch { /* nothing saved */ } };
 const twin = () => data.games.find(g => g.id !== entry.id && g.season === +entry.f.season && String(g.week ?? "") === String(entry.f.week ?? "") && g.type === entry.f.type && g.opp.toLowerCase() === String(entry.f.opp || "").trim().toLowerCase());
 function gamePage(p) {
+  fillOpponents();
   if (!entry || entry.id !== p.id) entry = startEntry(p);
   const { f, rows } = entry, isNew = entry.id === "new", y = +f.season;
   const list = data.recruits.filter(r => rows[r.id]?.on || entry.all || onTeam(r) && arrived(r, y) && tracked(r));
@@ -174,7 +175,7 @@ function gamePage(p) {
   return subHero(isNew ? "Log a game" : `Edit ${esc(versus(gameById(p.id)))}`, "Fill in the game, then everyone’s stats. Leave a row blank if they didn’t play.") + `<main class="wrap page"><form id="gameForm" novalidate>
     ${entry.restored ? `<div class="callout"><span>This is the entry you hadn’t saved yet.</span><button type="button" class="link" data-fresh>${isNew ? "Start over" : "Go back to the saved game"}</button></div>` : ""}
     <div class="fields game-details">${input("season", "Season", "", 'type="number" min="2000" max="2100"')}${input("week", "Week", "", 'type="number" min="0" max="30"')}
-      <label>Type<select name="type">${GAME_TYPES.map(t => `<option ${t === f.type ? "selected" : ""}>${t}</option>`).join("")}</select></label>${input("opp", "Opponent", "", 'list="schools" maxlength="32" autocomplete="off"')}
+      <label>Type<select name="type">${GAME_TYPES.map(t => `<option ${t === f.type ? "selected" : ""}>${t}</option>`).join("")}</select></label>${input("opp", "Opponent", "", 'list="opponents" maxlength="32" autocomplete="off"')}
       <label>Where<select name="site">${[["home", "Home"], ["away", "Away"], ["neutral", "Neutral site"]].map(([k, l]) => `<option value="${k}" ${k === f.site ? "selected" : ""}>${l}</option>`).join("")}</select></label>${input("us", "Your team’s points", "", 'type="number" min="0" max="200"')}${input("them", "Opponent’s points", "", 'type="number" min="0" max="200"')}${input("usRank", "Your rank", "", 'type="number" min="1" max="25" placeholder="Unranked"')}${input("themRank", "Opponent’s rank", "", 'type="number" min="1" max="25" placeholder="Unranked"')}</div>
     <p class="hint" id="twin"></p>
     ${pickerBar(y)}

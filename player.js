@@ -170,7 +170,13 @@ function fillStats(r, values) {
   const open = rest.some(g => Object.keys(STAT_GROUPS[g].stats).some(k => values[k]));
   $("#statFields").innerHTML = main.map(block).join("") + `<details class="more" ${open ? "open" : ""}><summary>Stats from other positions</summary>${rest.map(block).join("")}</details>`;
 }
+// Every school, the FCS teams, and any other opponent you've typed in before
+function fillOpponents() {
+  const extra = [...new Set(data.games.map(g => g.opp))].filter(o => !SCHOOLS[o] && !FCS.includes(o)).sort();
+  $("#opponents").innerHTML = [...FCS, ...extra].map(o => `<option value="${esc(o)}">`).join("") + $("#schools").innerHTML;
+}
 function fillGame(g) {
+  fillOpponents();
   for (const k of ["season", "week", "type", "opp", "site", "us", "them", "usRank", "themRank"]) S[k].value = g[k] ?? "";
 }
 const gameTeammates = (id, r) => data.recruits.filter(x => x !== r && x.games.some(l => l.game === id)).length;

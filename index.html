@@ -7,7 +7,7 @@
 <meta name="description" content="Track every recruit in your college football dynasty.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=15">
+<link rel="stylesheet" href="styles.css?v=16">
 </head>
 <body>
 <nav class="topnav" aria-label="Main"><div class="wrap" id="nav"></div><div class="subnav"><div class="wrap" id="subnav"></div></div></nav>
@@ -128,6 +128,7 @@
   </form>
 </dialog>
 
+<datalist id="opponents"></datalist>
 <dialog id="statDialog" class="dlg dlg-stat" aria-labelledby="statTitle">
   <form id="statForm" novalidate>
     <div class="dlg-head"><h2 id="statTitle"></h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
@@ -137,7 +138,7 @@
         <label class="f2">Season<input name="season" type="number" min="2000" max="2100" step="1"></label>
         <label class="f2">Week<input name="week" type="number" min="0" max="30" step="1"></label>
         <label class="f2">Type<select name="type"></select></label>
-        <label class="f3">Opponent<input name="opp" list="schools" maxlength="32" autocomplete="off"></label>
+        <label class="f3">Opponent<input name="opp" list="opponents" maxlength="32" autocomplete="off"></label>
         <label class="f3">Where<select name="site"><option value="home">Home</option><option value="away">Away</option><option value="neutral">Neutral site</option></select></label>
         <label class="f3">Your team’s points<input name="us" type="number" min="0" max="200" step="1"></label>
         <label class="f3">Opponent’s points<input name="them" type="number" min="0" max="200" step="1"></label>
@@ -274,18 +275,18 @@
 </dialog>
 
 <div class="toast" id="toast" role="status" hidden><span></span><button type="button" hidden>Undo</button></div>
-<script src="data.js?v=15"></script>
-<script src="usmap.js?v=15"></script>
-<script src="stats.js?v=15"></script>
-<script src="app.js?v=15"></script>
-<script src="player.js?v=15"></script>
-<script src="dynasty.js?v=15"></script>
-<script src="report.js?v=15"></script>
-<script src="calendar.js?v=15"></script>
-<script src="offseason.js?v=15"></script>
-<script src="goats.js?v=15"></script>
-<script src="picker.js?v=15"></script>
-<script src="staff.js?v=15"></script>
-<script src="pages.js?v=15"></script>
+<script src="data.js?v=16"></script>
+<script src="usmap.js?v=16"></script>
+<script src="stats.js?v=16"></script>
+<script src="app.js?v=16"></script>
+<script src="player.js?v=16"></script>
+<script src="dynasty.js?v=16"></script>
+<script src="report.js?v=16"></script>
+<script src="calendar.js?v=16"></script>
+<script src="offseason.js?v=16"></script>
+<script src="goats.js?v=16"></script>
+<script src="picker.js?v=16"></script>
+<script src="staff.js?v=16"></script>
+<script src="pages.js?v=16"></script>
 </body>
 </html>

@@ -170,6 +170,8 @@ const SCHOOLS = {
   "Wisconsin": ["#c5050c", "#ffffff"],
   "Wyoming": ["#492f24", "#ffc425"],
 };
+// The stand-in FCS teams you can play but not play as
+const FCS = ["FCS East", "FCS Midwest", "FCS Northwest", "FCS Southeast", "FCS West"];
 // Other names people type. Finds the school and its colors.
 const SCHOOL_NICKNAMES = { "App State": "Appalachian State", Cal: "California", Connecticut: "UConn", FAU: "Florida Atlantic", FIU: "Florida International", FSU: "Florida State", Massachusetts: "UMass", "Miami (FL)": "Miami", MTSU: "Middle Tennessee", NDSU: "North Dakota State", NIU: "Northern Illinois", ODU: "Old Dominion", Pitt: "Pittsburgh", "Louisiana Monroe": "UL Monroe", "Louisiana-Lafayette": "Louisiana", USF: "South Florida", "Sam Houston State": "Sam Houston", WKU: "Western Kentucky", WMU: "Western Michigan" };
 const STATUSES = { team: "On the team", drafted: "Drafted", graduated: "Graduated", transferred: "Transferred out", left: "Left the program" };
