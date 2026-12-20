@@ -50,7 +50,7 @@ $("#pageView").addEventListener("submit", e => {
   const before = JSON.stringify(data), t = Date.now();
   rows.forEach(([r], n) => data.recruits.push(cleanRecruit({ year: "Freshman", source: "High school", ...r, id: newId(), added: t + n, classYear: y.value }))); const joined = rows.filter(([r]) => r.source !== HERE).length;
   const ok = save(); if (!ok) { data = cleanData(JSON.parse(before)); return; }
-  dropClass(); goTo("team"); toast(joined ? `Added ${joined} ${joined === 1 ? "recruit" : "recruits"} to the ${y.value} class${rows.length > joined ? ` and ${rows.length - joined} from your roster` : ""}` : `Added ${rows.length} ${rows.length === 1 ? "player" : "players"} from your roster`, () => undoTo(before));
+  dropClass(); ui.tab = tabOf(data.recruits.at(-1)); goTo("team"); toast(joined ? `Added ${joined} ${joined === 1 ? "recruit" : "recruits"} to the ${y.value} class${rows.length > joined ? ` and ${rows.length - joined} from your roster` : ""}` : `Added ${rows.length} ${rows.length === 1 ? "player" : "players"} from your roster`, () => undoTo(before));
 });
 // Enter moves down, and off the last row it makes a new one.
 $("#pageView").addEventListener("keydown", e => {

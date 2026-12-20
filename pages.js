@@ -90,7 +90,7 @@ function recordsPage() {
 /* ---------- compare ---------- */
 const LOWER = new Set(["Interceptions thrown", "Times sacked", "Fumbles", "Drops", "Sacks allowed", "Touchbacks"]);
 function comparePage({ a, b }) {
-  const pick = (id, cur, label) => `<label>${label}<select id="${id}"><option value="">Choose a recruit</option>${[["Current team", true], ["Alumni", false]].map(([l, t]) => { const o = data.recruits.filter(r => onTeam(r) === t).sort(SORTS.name); return o.length ? `<optgroup label="${l}">${o.map(r => `<option value="${esc(r.id)}" ${r === cur ? "selected" : ""}>${esc(fullName(r))}, ${r.pos}</option>`).join("")}</optgroup>` : ""; }).join("")}</select></label>`;
+  const pick = (id, cur, label) => `<label>${label}<select id="${id}"><option value="">Choose a recruit</option>${Object.entries(TABS).map(([t, l]) => { const o = data.recruits.filter(r => tabOf(r) === t).sort(SORTS.name); return o.length ? `<optgroup label="${l}">${o.map(r => `<option value="${esc(r.id)}" ${r === cur ? "selected" : ""}>${esc(fullName(r))}, ${r.pos}</option>`).join("")}</optgroup>` : ""; }).join("")}</select></label>`;
   let body = "";
   if (a && b) {
     const dev = ["", "Normal", "Impact", "Star", "Elite"];

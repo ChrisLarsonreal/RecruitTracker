@@ -23,7 +23,9 @@ function renderPlayer() {
   const facts = [["Development", r.dev], ["Scouting", r.gem], ["National rank", r.natRank && "#" + r.natRank], ["Position rank", r.posRank && `#${r.posRank} ${r.pos}`], ["Hometown", where], ["Height", r.ft && `${r.ft}'${r.inch ?? 0}"`], ["Weight", r.weight && `${r.weight} lbs`], ["Recruiting class", r.classYear], ["Year", r.year], ["Came from", r.source]].filter(x => x[1] != null && x[1] !== "");
 
   let body;
-  if (!years.length) {
+  if (!years.length && onTeam(r) && !arrived(r)) {
+    body = `<div class="empty"><h2>Committed for ${r.classYear}</h2><p>${esc(r.first || r.last)} joins the team when you start the ${r.classYear} season. Then you can add games, and the site will ask for anything still missing, like their overall and number.</p></div>`;
+  } else if (!years.length) {
     body = `<div class="empty"><h2>No stats yet</h2><p>Add a game and it counts toward ${esc(r.first || r.last)}’s season and career. If you’d rather not log every game, enter a whole season at once.</p><div class="sec-tools"><button type="button" class="btn btn-main" data-game="">Add game</button><button type="button" class="btn btn-line" data-totals="">Enter season totals</button></div></div>`;
   } else {
     const per = years.map(y => ({ y, ...seasonStats(r, y) })), groups = groupsFor(r, per.map(p => p.stats));
@@ -46,9 +48,9 @@ function renderPlayer() {
 
   $("#playerView").innerHTML = `<header class="hero player-hero" style="--star-hero:${starHero}"><div class="wrap hero-grid"><div class="hero-copy">
       <h1 id="playerName" tabindex="-1">${esc(fullName(r))}</h1>${stars(r.stars)}
-      <p class="class-line">${esc([r.pos + (r.arch ? " " + r.arch : ""), r.year, r.number && "#" + r.number, !arrived(r) && `arrives in ${r.classYear}`].filter(Boolean).join(", "))}${onTeam(r) ? "" : `<br><b>${esc(statusText(r))}</b>`}</p>
+      <p class="class-line">${esc([r.pos + (r.arch ? " " + r.arch : ""), r.year, r.number && "#" + r.number, !arrived(r) && onTeam(r) && `arrives in ${r.classYear}`].filter(Boolean).join(", "))}${onTeam(r) ? "" : `<br><b>${esc(statusText(r))}</b>`}</p>
       ${r.awards.length ? `<ul class="badges">${awardList(r).map(([n, y]) => `<li><b>${esc(n)}</b>${y.length ? " " + y.join(", ") : ""}</li>`).join("")}</ul>` : ""}
-      <div class="hero-actions"><button type="button" class="btn btn-hero" data-game="">Add game</button><button type="button" class="btn btn-ghost" data-edit="${esc(r.id)}">Edit recruit</button><button type="button" class="btn btn-ghost" data-status>Change status</button><button type="button" class="btn btn-ghost" data-award>${r.awards.length ? "Awards" : "Add award"}</button><a class="btn btn-ghost" href="#compare/${encodeURIComponent(r.id)}">Compare</a>${years.length ? `<button type="button" class="btn btn-ghost" data-card>Player card</button>` : ""}</div>
+      <div class="hero-actions">${arrived(r) ? `<button type="button" class="btn btn-hero" data-game="">Add game</button>` : ""}<button type="button" class="btn btn-ghost" data-edit="${esc(r.id)}">Edit recruit</button><button type="button" class="btn btn-ghost" data-status>Change status</button><button type="button" class="btn btn-ghost" data-award>${r.awards.length ? "Awards" : "Add award"}</button><a class="btn btn-ghost" href="#compare/${encodeURIComponent(r.id)}">Compare</a>${years.length ? `<button type="button" class="btn btn-ghost" data-card>Player card</button>` : ""}</div>
     </div><div class="rack" aria-hidden="true"><div class="rod"></div><span class="hang">${jersey(r, { away: true })}</span></div></div></header>
     <main class="wrap">${next ? `<nav class="pager" aria-label="Other recruits">${prev ? `<a class="link" href="${playerLink(prev)}">Previous: ${esc(fullName(prev))}</a>` : "<span></span>"}<a class="link" href="${playerLink(next)}">Next: ${esc(fullName(next))}</a></nav>` : ""}${years.length ? `<dl class="totals">${[["Career games", () => career.gp || "–"], ...headlines(r.pos)].map(([l, f]) => `<div><dt>${l}</dt><dd>${f(career.stats, career.gp)}</dd></div>`).join("")}</dl>` : ""}
     <div class="layout"><div>${body}</div><aside class="side">
@@ -69,7 +71,7 @@ const playerLink = r => "#player/" + encodeURIComponent(r.id);
 // Previous and next follow whatever the home page is showing, or everyone by name.
 function neighbors(r) {
   let list = visible();
-  if (!list.includes(r)) list = data.recruits.filter(x => onTeam(x) === onTeam(r)).sort(SORTS.name);
+  if (!list.includes(r)) list = data.recruits.filter(x => tabOf(x) === tabOf(r)).sort(SORTS.name);
   if (list.length < 2) return [];
   if (list.length === 2) return [null, list.find(x => x !== r)];
   const i = list.indexOf(r);

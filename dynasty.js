@@ -6,10 +6,10 @@ function startPage() {
   const band = ({ id, d, opened }, i) => {
     if (!d) return `<article class="band broken"><div class="band-copy"><h2>Unreadable save</h2><p>This dynasty’s save is damaged. If you have a backup, restore it below.</p><div class="hero-actions"><button type="button" class="btn btn-line" data-deldyn="${id}">Delete</button></div></div></article>`;
     const { primary, secondary, name, season } = d.program, { w, l } = tally(d.games), years = d.games.map(g => g.season);
-    const titles = d.games.filter(g => g.type === GAME_TYPES[4] && g.us != null && g.us > g.them).length, now = d.recruits.filter(onTeam).length;
+    const titles = d.games.filter(g => g.type === GAME_TYPES[4] && g.us != null && g.us > g.them).length, now = d.recruits.filter(r => onTeam(r) && arrived(r, d.clock.season)).length, coming = d.recruits.filter(r => onTeam(r) && !arrived(r, d.clock.season)).length;
     const span = years.length ? (Math.min(...years) === Math.max(...years) ? `${years[0]} season` : `${Math.min(...years)} to ${Math.max(...years)}`) : `The ${season - 1} season is about to start`;
     const best = [...d.recruits].sort((a, b) => onTeam(b) - onTeam(a) || SORTS.stars(a, b))[0] || { last: "", number: String(season).slice(-2) };
-    const facts = [["Current recruits", now], ["Alumni", d.recruits.length - now], ["Record", w + l ? `${w}–${l}` : "–"], ...(titles ? [["National titles", titles]] : [])];
+    const facts = [["Current recruits", now], ...(coming ? [["Commits", coming]] : []), ["Alumni", d.recruits.length - now - coming], ["Record", w + l ? `${w}–${l}` : "–"], ...(titles ? [["National titles", titles]] : [])];
     return `<article class="band${i ? "" : " latest"}" style="--team:${primary};--trim:${secondary};--on-team:${inkOn(primary)}"><div class="band-copy">
       <h2>${esc(name || "Unnamed program")}</h2><p>${dynLine(d) ? `<b>${esc(dynLine(d))}</b><br>` : ""}${span}. ${years.length ? `Now in ${d.clock.season}, ${stageOf(d.clock.stage).l.toLowerCase()}. ` : ""}Last opened ${day(opened)}.</p>
       <dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>

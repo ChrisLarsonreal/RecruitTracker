@@ -199,7 +199,10 @@ const home = r => r.state === "INTL" ? (r.city || "Outside the US") : [r.city, r
 /* ---------- filtering ---------- */
 const onTeam = r => r.status === "team";
 const inClass = () => data.recruits.filter(r => !ui.cls || String(r.classYear) === ui.cls);
-const scoped = () => inClass().filter(r => onTeam(r) === (ui.tab === "team"));
+// Commits have signed but don't join until their class arrives.
+const TABS = { team: "Current team", commits: "Commits", alumni: "Alumni" };
+const tabOf = r => !onTeam(r) ? "alumni" : arrived(r) ? "team" : "commits";
+const scoped = () => inClass().filter(r => tabOf(r) === ui.tab);
 const SORTS = {
   stars: (a, b) => b.stars - a.stars || (b.ovr ?? -1) - (a.ovr ?? -1) || (a.natRank ?? 1e6) - (b.natRank ?? 1e6),
   ovr: (a, b) => (b.ovr ?? -1) - (a.ovr ?? -1),
@@ -245,9 +248,9 @@ function renderHome() {
   $("#dynLabel").textContent = dynLine(data); $("#dynLabel").hidden = !dynLine(data);
   $("#programBtn").textContent = data.program.name ? "Edit program" : "Set school and colors";
   const five = all.filter(r => r.stars === 5).length;
-  const signed = `${all.length} ${ui.tab === "team" ? "current " : "former "}${all.length === 1 ? "recruit" : "recruits"}`, classes = new Set(all.map(r => r.classYear).filter(Boolean)).size;
+  const signed = ui.tab === "commits" ? `${all.length} ${all.length === 1 ? "commit" : "commits"}` : `${all.length} ${ui.tab === "team" ? "current " : "former "}${all.length === 1 ? "recruit" : "recruits"}`, classes = new Set(all.map(r => r.classYear).filter(Boolean)).size;
   $("#classLine").textContent = !any ? `The ${data.program.season} class starts with your first recruit.`
-    : `${ui.cls ? `The ${ui.cls} class has ${signed}` : `${signed}${classes ? ` across ${classes} ${classes > 1 ? "classes" : "class"}` : ""}`}${five ? `, including ${five} five-star${five > 1 ? "s" : ""}` : ""}.${ui.tab === "team" && all.some(r => !arrived(r)) ? ` ${all.filter(r => !arrived(r)).length === all.length ? (all.length === 1 ? "They arrive" : "They all arrive") : all.filter(r => !arrived(r)).length + " of them arrive"} in ${Math.min(...all.filter(r => !arrived(r)).map(r => r.classYear))}.` : ""}`;
+    : `${ui.cls ? `The ${ui.cls} class has ${signed}` : `${signed}${classes ? ` across ${classes} ${classes > 1 ? "classes" : "class"}` : ""}`}${five ? `, including ${five} five-star${five > 1 ? "s" : ""}` : ""}.${ui.tab === "commits" && all.length ? ` ${all.length === 1 ? "They join the team when their class arrives." : "They all join the team when their class arrives."}` : ""}`;
 
   const top = [...all].sort((a, b) => SORTS.stars(a, b) || SORTS.name(a, b)).slice(0, 3);
   $("#rack").innerHTML = `<div class="rod"></div>` + (top.length
@@ -259,14 +262,13 @@ function renderHome() {
   $("#totals").hidden = !any;
   $("#totals").innerHTML = [
     ["Recruits", all.length], ["Average stars", aS ? aS.toFixed(2) : "–"], ["Average overall", aO ? aO.toFixed(1) : "–"],
-    ["Four and five-stars", rated.length ? Math.round(blue / rated.length * 100) + "%" : "–"], ui.tab === "team" ? ["Star or Elite development", elite] : ["Drafted", all.filter(r => r.status === "drafted").length],
+    ["Four and five-stars", rated.length ? Math.round(blue / rated.length * 100) + "%" : "–"], ui.tab === "team" ? ["Star or Elite development", elite] : ui.tab === "commits" ? ["Five-stars", five] : ["Drafted", all.filter(r => r.status === "drafted").length],
   ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
 
   $("#side").hidden = $("#filters").hidden = $(".roster-head").hidden = !any;
   document.body.classList.toggle("is-empty", !any);
   $("#rosterBtn").hidden = !any;
-  const team = inClass().filter(onTeam).length;
-  $("#tabs").innerHTML = [["team", "Current team", team], ["alumni", "Alumni", inClass().length - team]].map(([k, l, n]) => `<button type="button" data-tab="${k}" aria-pressed="${ui.tab === k}">${l} <span>${n}</span></button>`).join("");
+  $("#tabs").innerHTML = Object.entries(TABS).map(([k, l]) => [k, l, inClass().filter(r => tabOf(r) === k).length]).map(([k, l, n]) => `<button type="button" data-tab="${k}" aria-pressed="${ui.tab === k}">${l} <span>${n}</span></button>`).join("");
   $("#weekPanel").innerHTML = weekPanel();
   $("#watch").innerHTML = watchSection();
   renderReminder();
@@ -321,14 +323,15 @@ function renderList() {
   $("#sort").hidden = data.view === "stats";
   const note = $("#filterNote");
   note.hidden = !filtered || !data.recruits.length;
-  note.innerHTML = `Showing ${list.length} of ${data.recruits.filter(r => onTeam(r) === (ui.tab === "team")).length}${ui.state ? ` from ${esc(STATES[ui.state])}` : ""} <button type="button" class="link" data-clear>Clear filters</button>`;
+  note.innerHTML = `Showing ${list.length} of ${data.recruits.filter(r => tabOf(r) === ui.tab).length}${ui.state ? ` from ${esc(STATES[ui.state])}` : ""} <button type="button" class="link" data-clear>Clear filters</button>`;
 
   if (!data.recruits.length) {
     el.innerHTML = `<div class="empty"><h2>No recruits yet</h2><p>Your first class joins the team in ${data.clock.season + 1}, so add recruits as they commit. Want stats this season too? Add the players who were already on the team, like your starting QB.</p><div class="sec-tools"><a class="btn btn-main" href="#signing">Add recruits</a><a class="btn btn-line" href="#signing/here">Add players already on the team</a></div></div>`;
   } else if (!list.length) {
-    const other = visible(inClass().filter(r => onTeam(r) !== (ui.tab === "team"))).length, otherTab = ui.tab === "team" ? "alumni" : "team", otherName = ui.tab === "team" ? "alumni" : "the current team";
+    const [otherTab, other] = Object.keys(TABS).filter(k => k !== ui.tab).map(k => [k, visible(inClass().filter(r => tabOf(r) === k)).length]).find(x => x[1]) || ["", 0], otherName = { team: "the current team", commits: "your commits", alumni: "alumni" }[otherTab];
     el.innerHTML = filtered ? `<div class="empty"><h2>No recruits match</h2><p>${other ? `${other} ${other === 1 ? "match" : "matches"} in ${otherName}.` : "Try a different search or clear the filters."}</p><div class="sec-tools">${other ? `<button type="button" class="btn btn-main" data-tab="${otherTab}">Show ${other === 1 ? "it" : "them"}</button>` : ""}<button type="button" class="btn btn-line" data-clear>Clear filters</button></div></div>`
-      : ui.tab === "team" ? `<div class="empty"><h2>Nobody on the current team</h2><p>Add your next recruit, or look back at your alumni.</p><button type="button" class="btn btn-main" data-add>Add recruit</button></div>`
+      : ui.tab === "team" ? `<div class="empty"><h2>Nobody on the ${data.clock.season} team yet</h2><p>${data.recruits.some(r => tabOf(r) === "commits") ? `Your commits join when you start the ${data.clock.season + 1} season. ` : ""}Want stats this season? Add the players who were already on the team, like your starting QB.</p><div class="sec-tools"><a class="btn btn-main" href="#signing/here">Add players already on the team</a></div></div>`
+      : ui.tab === "commits" ? `<div class="empty"><h2>No commits yet</h2><p>Add recruits as they commit. They wait here, then join the team when you start the ${data.clock.season + 1} season.</p><div class="sec-tools"><button type="button" class="btn btn-main" data-add>Add recruit</button><a class="btn btn-line" href="#signing">Add a class</a></div></div>`
       : `<div class="empty"><h2>No alumni yet</h2><p>When a recruit graduates, gets drafted or transfers out, change their status on their page or with “Update roster”. They move here and keep all their stats.</p></div>`;
   } else if (data.view === "stats") {
     renderStatsTable(el, list);
@@ -469,6 +472,7 @@ form.addEventListener("submit", e => {
   render();
   if (e.submitter?.value === "more") openForm(null, { classYear: r.classYear, year: r.year, source: r.source });
   else $("#recruitDialog").close();
+  if (!old && page().name === "home" && ui.tab !== tabOf(r)) { ui.tab = tabOf(r); render(); }
   if (ok) toast(old ? `Saved ${fullName(r)}` : `Added ${fullName(r)}`);
 });
 

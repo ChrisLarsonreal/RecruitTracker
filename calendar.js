@@ -36,7 +36,7 @@ function weekChecks() {
   if (stage === "pre" || stage === "off") {
     const open = Object.keys(ROLES).filter(k => !staffNow().some(s => s.role === k));
     if (open.length === 3) out.push({ text: `No coaches added yet.`, acts: go("staff", "Add staff") });
-    const holes = team.map(r => [r, gaps(r)]).filter(x => x[1].length);
+    const holes = here.map(r => [r, gaps(r).filter(h => stage !== "pre" || h !== "overall")]).filter(x => x[1].length);
     if (holes.length) out.push({ text: `${holes.length} ${holes.length === 1 ? "recruit is" : "recruits are"} missing details.`, more: `<details><summary>Show who</summary><ul>${holes.map(([r, h]) => `<li><a class="link" href="${playerLink(r)}">${esc(fullName(r))}</a> <span class="soft">${h.join(", ")}</span></li>`).join("")}</ul></details>` });
   }
   if (stage === "b4" || stage === "off") {
@@ -130,9 +130,10 @@ function finishYear(form) {
   }
   for (const r of data.recruits) if (onTeam(r) && r.classYear === y + 1) (r.seasons[y + 1] ||= {}).year ||= r.year;
   data.clock = { season: y + 1, stage: "pre", byes: [] }; data.program.season = y + 2;
-  data = cleanData(data);
+  data = cleanData(data); ui.tab = "team";
   const ok = save(); goTo("team");
-  if (ok) toast(`Welcome to ${y + 1}`, () => undoTo(before));
+  const joined = data.recruits.filter(r => onTeam(r) && r.classYear === y + 1).length;
+  if (ok) toast(`Welcome to ${y + 1}${joined ? `. ${joined} ${joined === 1 ? "commit" : "commits"} joined the team` : ""}`, () => undoTo(before));
 }
 $("#pageView").addEventListener("change", e => { const tr = e.target.closest("#yearForm [data-rid]"); if (!tr) return; if (e.target.name === "rs" && e.target.checked) $("[name=status]", tr).value = "team"; else if (e.target.name === "rs" && yearAfter(yearIn(data.recruits.find(r => r.id === tr.dataset.rid), data.clock.season)) == null) $("[name=status]", tr).value = "graduated"; paintNext(tr); });
 $("#pageView").addEventListener("change", e => {
