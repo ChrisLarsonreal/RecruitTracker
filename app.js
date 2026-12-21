@@ -188,8 +188,19 @@ function syncTitles() {
   for (const r of data.recruits) fix(r, y => arrived(r, y) && (onTeam(r) || !r.leftYear || r.leftYear >= y));
   for (const s of data.staff) fix(s, y => s.from <= y && (!s.to || s.to >= y));
 }
+/* A player's year on the edit form is their year right now, so this season's row in their
+   stats always matches it. Going to "(RS)" means they sat out last season, so that row gets marked. */
+function syncYears() {
+  const now = data.clock.season;
+  for (const r of data.recruits) {
+    if (!onTeam(r) || !r.seasons[now]) continue;
+    r.seasons[now].year = r.year;
+    const last = r.seasons[now - 1], base = r.year.replace(" (RS)", "");
+    if (r.year !== base && last && last.year === base && !Object.values(r.seasons).some(s => s.rs)) last.rs = true;
+  }
+}
 function save(real = true) {
-  syncTitles();
+  syncYears(); syncTitles();
   $("#toast").hidden = true; // an old Undo must not roll back newer changes
   if (!KEY) return false;
   if (real) data.changed = Date.now();
@@ -528,6 +539,8 @@ form.addEventListener("submit", e => {
     if (onTeam(r) && arrived(r) && !first && r.ovr != null) { const v = r.ovr; r.ovr = old.ovr; setOvr(r, now, v); }
     else if (last) r.seasons[last].ovr = r.ovr;
   }
+  // Took the redshirt back off: last season wasn't one after all
+  if (old && old.year.includes("RS") && !r.year.includes("RS") && r.seasons[now - 1]?.rs) delete r.seasons[now - 1].rs;
   if (old) data.recruits[data.recruits.indexOf(old)] = r; else data.recruits.push(r);
   const ok = save();
   render();

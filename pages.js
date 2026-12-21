@@ -30,7 +30,7 @@ function goTo(hash) { location.hash = hash; show(); }
 const go = id => goTo("player/" + encodeURIComponent(id));
 let shown = null;
 function show() {
-  syncTitles();
+  syncYears(); syncTitles();
   const p = page(), here = location.hash;
   if (shown === here && shown !== null) return render();
   const first = shown === null, back = homeScroll;
