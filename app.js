@@ -23,6 +23,7 @@ const defaults = () => ({
   games: [], // shared by every recruit who played in them
   view: "cards",
   changed: 0, backup: 0, snooze: 0, // for the backup reminder
+  titleSkips: [], // title awards you took off someone by hand
 });
 const hex = (v, d) => /^#[0-9a-f]{6}$/i.test(v) ? v : d;
 const num = (v, lo, hi) => { if (v === "" || v == null) return null; const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null; };
@@ -49,7 +50,7 @@ function cleanRecruit(r) {
     startOvr: num(r.startOvr, 0, 99),
     status: STATUSES[r.status] ? r.status : "team", leftYear: num(r.leftYear, 2000, 2100),
     draft: { round: num(r.draft?.round, 1, 7), pick: num(r.draft?.pick, 1, 300), team: str(r.draft?.team, 40) }, dest: str(r.dest, 40),
-    awards: (Array.isArray(r.awards) ? r.awards : []).filter(a => a && str(a.name, 50)).map(a => ({ name: str(a.name, 50), season: num(a.season, 2000, 2100) })),
+    awards: cleanAwards(r.awards),
     games: (Array.isArray(r.games) ? r.games : []).filter(l => l && typeof l === "object").map(l => ({ game: str(l.game, 60), stats: cleanStats(l.stats) })),
     seasons: cleanSeasons(r.seasons),
   };
@@ -80,10 +81,12 @@ const cleanGame = g => ({
   site: ["home", "away", "neutral"].includes(g.site) ? g.site : "home", us: num(g.us, 0, 200), them: num(g.them, 0, 200),
   usRank: num(g.usRank, 1, 25), themRank: num(g.themRank, 1, 25), // rankings at kickoff
 });
+// "auto" marks the title awards the site hands out itself (see syncTitles)
+const cleanAwards = list => (Array.isArray(list) ? list : []).filter(a => a && str(a.name, 50)).map(a => ({ name: str(a.name, 50), season: num(a.season, 2000, 2100), ...(a.auto === true ? { auto: true } : {}) }));
 const cleanStaff = s => ({
   id: typeof s.id === "string" && /^[\w-]{1,60}$/.test(s.id) ? s.id : newId(), role: ROLES[s.role] ? s.role : "HC", name: str(s.name, 50), from: num(s.from, 2000, 2100) || FIRST_SEASON, to: num(s.to, 2000, 2100),
   jobs: (Array.isArray(s.jobs) ? s.jobs : []).filter(j => j && j.role in JOBS).map(j => ({ role: j.role, team: JOBS[j.role] ? str(j.team, 40) : "", from: num(j.from, 2000, 2150) || FIRST_SEASON })).sort((a, b) => a.from - b.from),
-  awards: (Array.isArray(s.awards) ? s.awards : []).filter(a => a && str(a.name, 50)).map(a => ({ name: str(a.name, 50), season: num(a.season, 2000, 2100) })),
+  awards: cleanAwards(s.awards),
 });
 // Dynasties from before the calendar existed pick up where their last game left off.
 function cleanClock(c, games, cls) {
@@ -125,6 +128,7 @@ function cleanData(d) {
     goats: Object.fromEntries(GOATS.map(([t]) => [t, str(d.goats?.[t], 60)]).filter(([, id]) => recruits.some(r => r.id === id))),
     view: ["table", "stats"].includes(d.view) ? d.view : "cards",
     changed: Number(d.changed) || 0, backup: Number(d.backup) || 0, snooze: Number(d.snooze) || 0,
+    titleSkips: (Array.isArray(d.titleSkips) ? d.titleSkips : []).map(k => str(k, 140)).filter(Boolean),
   };
 }
 function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
@@ -166,7 +170,26 @@ function load() {
   }
   return defaults();
 }
+/* Win a conference or national title game and everyone on that year's team gets the award.
+   Edit or delete the game and the awards follow. Ones you remove by hand stay off. */
+const TITLE_AWARDS = () => [[GAME_TYPES[1], "Conference champion"], [GAME_TYPES[4], "National champion"]];
+// Individual honors only, so a title doesn't count as an award for the whole roster
+const ownAwards = r => r.awards.filter(a => !/^(national|conference) champion$/i.test(a.name));
+const titleKey = (who, a) => `${who.id}|${a.name}|${a.season}`;
+function syncTitles() {
+  if (typeof arrived !== "function") return;
+  const won = [];
+  for (const g of data.games) for (const [type, name] of TITLE_AWARDS()) if (g.type === type && g.us != null && g.them != null && g.us > g.them && !won.some(w => w.name === name && w.season === g.season)) won.push({ name, season: g.season });
+  const skip = new Set(data.titleSkips), fix = (who, here) => {
+    const gets = won.filter(w => here(w.season) && !skip.has(titleKey(who, w)));
+    who.awards = who.awards.filter(a => !a.auto || gets.some(w => w.name === a.name && w.season === a.season));
+    for (const w of gets) if (!who.awards.some(a => a.name === w.name && a.season === w.season)) who.awards.push({ ...w, auto: true });
+  };
+  for (const r of data.recruits) fix(r, y => arrived(r, y) && (onTeam(r) || !r.leftYear || r.leftYear >= y));
+  for (const s of data.staff) fix(s, y => s.from <= y && (!s.to || s.to >= y));
+}
 function save(real = true) {
+  syncTitles();
   $("#toast").hidden = true; // an old Undo must not roll back newer changes
   if (!KEY) return false;
   if (real) data.changed = Date.now();
@@ -382,7 +405,7 @@ function renderList() {
 function cardTags(r) {
   const tags = [], top = awardList(r);
   if (top.length) tags.push(`<span class="tag award">${esc(top[0][0])}</span>`);
-  if (r.awards.length > 1) tags.push(`<span class="tag award">${r.awards.length} awards</span>`);
+  if (ownAwards(r).length > 1) tags.push(`<span class="tag award">${ownAwards(r).length} awards</span>`);
   if (onTeam(r) && r.dev && r.dev !== "Normal") tags.push(`<span class="tag dev-${esc(r.dev.toLowerCase())}">${esc(r.dev)} development</span>`);
   if (r.gem) tags.push(`<span class="tag">${esc(r.gem)}</span>`);
   return tags.length ? `<span class="tags">${tags.join("")}</span>` : "";

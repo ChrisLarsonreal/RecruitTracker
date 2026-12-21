@@ -30,6 +30,7 @@ function goTo(hash) { location.hash = hash; show(); }
 const go = id => goTo("player/" + encodeURIComponent(id));
 let shown = null;
 function show() {
+  syncTitles();
   const p = page(), here = location.hash;
   if (shown === here && shown !== null) return render();
   const first = shown === null, back = homeScroll;
@@ -65,7 +66,7 @@ function seasonPage({ season: y }) {
   const avgOf = k => scored.length ? fmt(scored.reduce((n, g) => n + g[k], 0) / scored.length, 1) : "–";
   const lines = gameLines(), star = g => topPerformer(g, lines);
   const boards = leaderBoards(data.recruits, y);
-  const awards = data.recruits.flatMap(r => r.awards.filter(a => a.season === y).map(a => [a.name, r])).sort((a, b) => (AWARDS.indexOf(a[0]) + 1 || 99) - (AWARDS.indexOf(b[0]) + 1 || 99));
+  const awards = data.recruits.flatMap(r => ownAwards(r).filter(a => a.season === y).map(a => [a.name, r])).sort((a, b) => (AWARDS.indexOf(a[0]) + 1 || 99) - (AWARDS.indexOf(b[0]) + 1 || 99));
   const improved = data.recruits.map(r => [r, jump(r, y)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const cls = data.recruits.filter(r => joinYear(r) === y), drafted = data.recruits.filter(r => r.status === "drafted" && r.leftYear === y).sort((a, b) => (a.draft.round ?? 9) - (b.draft.round ?? 9) || (a.draft.pick ?? 999) - (b.draft.pick ?? 999));
   const people = (title, rows) => rows.length ? `<section><h2>${title}</h2><ul class="highs">${rows.join("")}</ul></section>` : "";
@@ -102,7 +103,7 @@ function comparePage({ a, b }) {
     const clean = v => { const n = sortNum(v); return n === -1e9 ? null : n; };
     const block = (title, rows) => `<tbody><tr class="grp"><th colspan="3" scope="colgroup">${title}</th></tr>${rows}</tbody>`;
     const head = r => `<a class="cmp-player" href="${playerLink(r)}"><span class="cmp-jersey${r.stars === 5 ? " five" : ""}">${jersey(r, { away: r.stars === 5 })}</span><b>${esc(fullName(r))}</b>${stars(r.stars)}<span class="soft">${esc([r.pos, r.arch].filter(Boolean).join(" "))}</span></a>`;
-    body = `<div class="cmp-heads">${head(a)}${head(b)}</div><div class="table-wrap"><table class="cmp">${block("Ratings", row("Overall", a.ovr, b.ovr, a.ovr, b.ovr) + row("Growth since signing", growth(a) == null ? null : plus(growth(a)), growth(b) == null ? null : plus(growth(b)), growth(a), growth(b)) + row("Development", esc(a.dev) || null, esc(b.dev) || null, a.dev ? dev.indexOf(a.dev) : null, b.dev ? dev.indexOf(b.dev) : null) + row("National rank", a.natRank && "#" + a.natRank, b.natRank && "#" + b.natRank, a.natRank, b.natRank, true) + row("Awards", a.awards.length, b.awards.length, a.awards.length, b.awards.length))}
+    body = `<div class="cmp-heads">${head(a)}${head(b)}</div><div class="table-wrap"><table class="cmp">${block("Ratings", row("Overall", a.ovr, b.ovr, a.ovr, b.ovr) + row("Growth since signing", growth(a) == null ? null : plus(growth(a)), growth(b) == null ? null : plus(growth(b)), growth(a), growth(b)) + row("Development", esc(a.dev) || null, esc(b.dev) || null, a.dev ? dev.indexOf(a.dev) : null, b.dev ? dev.indexOf(b.dev) : null) + row("National rank", a.natRank && "#" + a.natRank, b.natRank && "#" + b.natRank, a.natRank, b.natRank, true) + row("Awards", ownAwards(a).length, ownAwards(b).length, ownAwards(a).length, ownAwards(b).length))}
       ${block("Background", row("Size", size(a), size(b)) + row("Hometown", esc(home(a)) || null, esc(home(b)) || null) + row("Class", a.classYear, b.classYear) + row("Status", esc(onTeam(a) ? a.year : statusText(a)), esc(onTeam(b) ? b.year : statusText(b))))}
       ${groups.length ? block("Career", row("Games", ca.gp, cb.gp)) + groups.map(g => block(STAT_GROUPS[g].name, COLUMNS[g].map(([, full, f]) => { const has = c => Object.keys(STAT_GROUPS[g].stats).some(k => c.stats[k]), x = has(ca) ? f(ca.stats) : "–", y = has(cb) ? f(cb.stats) : "–"; return row(full, x, y, clean(x), clean(y), LOWER.has(full)); }).join(""))).join("") : ""}</table></div>`;
   } else body = `<p class="hint">${data.recruits.length < 2 ? "Add at least two recruits to compare them." : "Pick two recruits to see their ratings and career stats side by side."}</p>`;

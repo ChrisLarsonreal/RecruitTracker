@@ -132,12 +132,12 @@ $("#awardForm").addEventListener("submit", e => {
   e.preventDefault();
   const name = AF.award.value.trim();
   if (!name) { $("#awardErr").hidden = false; AF.award.focus(); return; }
-  winner().awards.push({ name, season: num(AF.aSeason.value, 2000, 2100) });
+  const w = winner(), season = num(AF.aSeason.value, 2000, 2100); data.titleSkips = data.titleSkips.filter(k => k !== titleKey(w, { name, season })); const same = w.awards.find(x => x.name === name && x.season === season); if (same) delete same.auto; else w.awards.push({ name, season });
   save(); render(); paintAwards(); AF.award.value = ""; AF.award.focus();
 });
 $("#awardEdit").addEventListener("click", e => {
   const i = e.target.dataset.unaward; if (i == null) return;
-  winner().awards.splice(+i, 1); save(); render(); paintAwards(); AF.award.focus();
+  const w = winner(), a = w.awards[+i]; if (a?.auto) data.titleSkips.push(titleKey(w, a)); w.awards.splice(+i, 1); save(); render(); paintAwards(); AF.award.focus();
 });
 function openOvr() {
   const r = route(), now = Math.max(...programSeasons().filter(y => data.games.some(g => g.season === y)), joinYear(r) || 0, ...seasonsOf(r), ...ovrYears(r), data.clock.season);

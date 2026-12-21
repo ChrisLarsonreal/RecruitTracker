@@ -35,7 +35,7 @@ function worstSection(r) {
 // Career stats matter most, then awards, peak overall and the draft. A long career can keep adding up.
 function goatScore(r) {
   const c = careerStats(r);
-  if (!Object.values(c.stats).some(Boolean) && !r.awards.length) return 0;
+  if (!Object.values(c.stats).some(Boolean) && !ownAwards(r).length) return 0;
   const peak = Math.max(r.ovr ?? 0, ...ovrYears(r).map(y => r.seasons[y].ovr));
   return Math.max(1, Math.round(Math.min(1.6, Math.max(0, careerWork(c.stats) / CAREER[r.pos])) * 50 + clamp1((peak - 70) / 25) * 20 + Math.min(40, r.awards.reduce((n, a) => n + awardPoints(a.name), 0)) + (r.status === "drafted" ? (DRAFT_POINTS[r.draft.round] ?? 8) * .6 : 0)));
 }
