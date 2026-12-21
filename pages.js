@@ -11,7 +11,7 @@ function page() {
   if (h[0] === "game" && (h[1] === "new" || gameById(h[1]))) return { name: "game", id: h[1], season: num(h[2], 2000, 2100) };
   if (h[0] === "box" && gameById(h[1])) return { name: "box", id: h[1] };
   if (h[0] === "season") return { name: "season", season: num(h[1], 2000, 2100) || programSeasons()[0] };
-  if (h[0] === "classes") return { name: "classes", year: num(h[1], 2000, 2100) };
+  if (h[0] === "classes") { const tr = h[1] === "transfers"; return { name: "classes", transfers: tr, year: num(h[tr ? 2 : 1], 2000, 2100) }; }
   if (h[0] === "opponents") return { name: "opponents", opp: (h[1] || "").toLowerCase() };
   if (h[0] === "records") return { name: "records" };
   if (h[0] === "roster" && data.recruits.length) return { name: "roster" };

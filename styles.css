@@ -263,6 +263,10 @@ h1:focus { outline: none; }
 .tabs button { border: 0; background: none; padding: 6px 0; font-size: 1.35rem; font-weight: 750; font-stretch: 106%; color: var(--soft); border-bottom: 3px solid transparent; }
 .tabs button[aria-pressed=true] { color: var(--ink); border-color: var(--team-ink); }
 .tabs span { font-weight: 500; font-size: 1rem; }
+.report-tabs { margin-bottom: 30px; }
+.report-tabs a { padding: 6px 0; font-size: 1.35rem; font-weight: 750; font-stretch: 106%; color: var(--soft); text-decoration: none; border-bottom: 3px solid transparent; }
+.report-tabs a[aria-current] { color: var(--ink); border-color: var(--team-ink); }
+.report-tabs a:hover { color: var(--ink); }
 .reminder { margin: 20px 0 0; } .reminder .link + .link { margin-left: 18px; }
 .ovr em { font-style: normal; font-weight: 700; color: #1b6b3a; }
 .tag.award { background: #f7dc8d; }
