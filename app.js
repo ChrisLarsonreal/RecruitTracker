@@ -174,7 +174,7 @@ function save(real = true) {
   catch (e) { toast("This browser blocked saving. Download a backup before you close the page."); return false; }
 }
 let data = load();
-const freshUi = () => ({ q: "", cls: "", pos: "", stars: "", state: "", sort: "stars", dir: 1, lead: null, tab: "team", stat: { group: "passing", season: "", col: 3, dir: 1 }, chart: { stat: "", view: "" } });
+const freshUi = () => ({ q: "", cls: "", src: "", pos: "", stars: "", state: "", sort: "stars", dir: 1, lead: null, tab: "team", stat: { group: "passing", season: "", col: 3, dir: 1 }, chart: { stat: "", view: "" } });
 const ui = freshUi();
 
 /* ---------- colors ---------- */
@@ -219,7 +219,9 @@ const home = r => r.state === "INTL" ? (r.city || "Outside the US") : [r.city, r
 
 /* ---------- filtering ---------- */
 const onTeam = r => r.status === "team";
-const inClass = () => data.recruits.filter(r => !ui.cls || String(joinYear(r)) === ui.cls);
+// Where players came from, for splitting a class into recruits and transfers
+const SRC = { recruits: ["High school recruits", r => r.source === SOURCES[0]], transfers: ["Transfers", r => college(r)], roster: ["Already on the team", r => r.source === HERE] };
+const inClass = () => data.recruits.filter(r => (!ui.cls || String(joinYear(r)) === ui.cls) && (!ui.src || SRC[ui.src][1](r)));
 // Commits have signed but don't join until their class arrives.
 const TABS = { team: "Current team", commits: "Commits", alumni: "Alumni" };
 const tabOf = r => !onTeam(r) ? "alumni" : arrived(r) ? "team" : "commits";
@@ -260,6 +262,9 @@ function renderHome() {
   if (ui.cls && !years.includes(+ui.cls)) ui.cls = "";
   $("#fClass").innerHTML = `<option value="">All classes</option>` + years.map(y => `<option value="${y}">${y} class</option>`).join("");
   $("#fClass").value = ui.cls;
+  const has = k => data.recruits.some(SRC[k][1]);
+  $("#fSrc").innerHTML = `<option value="">Recruits and transfers</option>` + Object.entries(SRC).filter(([k]) => has(k) || ui.src === k).map(([k, [l]]) => `<option value="${k}">${l} only</option>`).join("");
+  $("#fSrc").value = ui.src; $("#fSrc").parentElement.hidden = Object.keys(SRC).filter(has).length < 2 && !ui.src;
   const all = scoped(), any = data.recruits.length > 0;
 
   const name = data.program.name || "Your program";
@@ -269,7 +274,7 @@ function renderHome() {
   $("#dynLabel").textContent = dynLine(data); $("#dynLabel").hidden = !dynLine(data);
   $("#programBtn").textContent = data.program.name ? "Edit program" : "Set school and colors";
   const five = all.filter(r => r.stars === 5).length;
-  const signed = ui.tab === "commits" ? `${all.length} ${all.length === 1 ? "commit" : "commits"}` : `${all.length} ${ui.tab === "team" ? "current " : "former "}${all.length === 1 ? "recruit" : "recruits"}`, classes = new Set(all.map(joinYear).filter(Boolean)).size;
+  const signed = ui.tab === "commits" ? `${all.length} ${ui.src === "transfers" ? "transfer " : ui.src === "recruits" ? "high school " : ""}${all.length === 1 ? "commit" : "commits"}` : `${all.length} ${ui.tab === "team" ? "current " : "former "}${ui.src === "transfers" ? (all.length === 1 ? "transfer" : "transfers") : ui.src === "roster" ? (all.length === 1 ? "player" : "players") : all.length === 1 ? "recruit" : "recruits"}`, classes = new Set(all.map(joinYear).filter(Boolean)).size;
   $("#classLine").textContent = !any ? `The ${data.program.season} class starts with your first recruit.`
     : `${ui.cls ? `The ${ui.cls} class has ${signed}` : `${signed}${classes ? ` across ${classes} ${classes > 1 ? "classes" : "class"}` : ""}`}${five ? `, including ${five} five-star${five > 1 ? "s" : ""}` : ""}.${ui.tab === "commits" && all.length ? ` ${all.length === 1 ? "They join the team when their class arrives." : "They all join the team when their class arrives."}` : ""}`;
 
@@ -340,7 +345,7 @@ function renderList() {
   $$("[data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === data.view));
   $("#fPos").value = ui.pos; $("#fStars").value = ui.stars;
   $("#sort").value = $(`#sort option[value="${ui.sort}"]`) ? ui.sort : "";
-  const filtered = ui.q.trim() || ui.pos || ui.stars || ui.state || ui.cls;
+  const filtered = ui.q.trim() || ui.pos || ui.stars || ui.state || ui.cls || ui.src;
   $("#sort").hidden = data.view === "stats";
   const note = $("#filterNote");
   note.hidden = !filtered || !data.recruits.length;
@@ -594,7 +599,7 @@ function toast(msg, undo) {
   t.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, undo ? 8000 : 3500);
 }
-function clearFilters() { Object.assign(ui, { q: "", cls: "", pos: "", stars: "", state: "" }); $("#q").value = ""; }
+function clearFilters() { Object.assign(ui, { q: "", cls: "", src: "", pos: "", stars: "", state: "" }); $("#q").value = ""; }
 const toggle = (k, v) => { ui[k] = ui[k] === v ? "" : v; render(); };
 document.addEventListener("click", e => {
   const t = e.target.closest("button, tr[data-open], .usa [tabindex]");
@@ -623,6 +628,7 @@ $("#addBtn").addEventListener("click", () => openForm());
 $("#programBtn").addEventListener("click", () => openProgram());
 $("#q").addEventListener("input", e => { ui.q = e.target.value; renderList(); });
 $("#fClass").addEventListener("change", e => { ui.cls = e.target.value; render(); });
+$("#fSrc").addEventListener("change", e => { ui.src = e.target.value; render(); });
 $("#fPos").addEventListener("change", e => {
   ui.pos = e.target.value;
   const pos = ui.pos.startsWith("g:") ? POSITION_GROUPS.find(g => g[0] === ui.pos.slice(2))[1][0] : ui.pos;
