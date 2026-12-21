@@ -28,7 +28,7 @@ function worstSection(r) {
   const log = gameLog(r).filter(x => Object.values(x.line.stats).some(Boolean));
   if (log.length < 3) return "";
   const w = log.reduce((a, b) => dayGrade(b.line.stats) < dayGrade(a.line.stats) ? b : a);
-  return `<section><h2>Worst game</h2><p><a class="link" href="#game/${encodeURIComponent(w.game.id)}">${esc(versus(w.game))}</a>, ${w.game.season} <span class="soft">${score(w.game)}</span></p><p class="worst">${dayLine(r, w.line.stats)}</p></section>`;
+  return `<section><h2>Worst game</h2><p><a class="link" href="#box/${encodeURIComponent(w.game.id)}">${esc(versus(w.game))}</a>, ${w.game.season} <span class="soft">${score(w.game)}</span></p><p class="worst">${dayLine(r, w.line.stats)}</p></section>`;
 }
 
 /* ---------- the GOATs ---------- */
